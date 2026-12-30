@@ -1,0 +1,11 @@
+alias fmt, "fmt";
+
+construction Name (
+  printer, Atom;
+  utf, string;
+)
+
+var x, Name{printer: .z, utf: "ぜんぶ　が　ほうし　です"};
+
+fmt.Println(100, 100);
+fmt.Printf("%v", x);
