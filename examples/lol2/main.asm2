@@ -1,0 +1,51 @@
+alias rl, "raylib";
+
+var (
+  width, 1000;
+  height, 720;
+  title, "game";
+  plum, rl.GetColor(0x302441ff);
+)
+
+const (
+  FPS, 60;
+)
+
+construction Player (
+  id, Atom;
+  position, rl.Vector2;
+)
+
+// begin window
+rl.InitWindow(width, height, title);
+rl.SetTargetFPS(FPS);
+
+loop:
+  cmp rl.WindowShouldClose(), TRUE;
+  je close;
+  jmp play;
+
+play:
+  // game logic here
+  jmp render_frame;
+
+render_frame:
+  rl.BeginDrawing();
+  rl.ClearBackground(plum);
+
+  cmp rl.IsKeyDown(rl.KeyA), TRUE;
+  je move_player;
+
+  jmp close_frame;
+
+move_player:
+  var x, 0;
+  add x, 10;
+  print x;
+
+close_frame:
+  rl.EndDrawing();
+  jmp loop;
+
+close:
+  rl.CloseWindow();
