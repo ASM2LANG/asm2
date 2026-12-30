@@ -1,3 +1,5 @@
+import "std/list";
+
 // Ink parsing pass. The cursor, scopes, signatures and emitted instructions
 // belong to this analysis only. Array builders use small inline Go blocks.
 fn inkPeek[Document s] -> Document (
@@ -54,12 +56,8 @@ fn inkName[Document s] -> Document (
     var word, "";
     get word, t, "text";
     var reserved, ["let","say","fn","return","if","else","while","repeat","true","false"];
-    var index, 0;
-    repeat 10 (
-        cmp word, reserved[index];
-        je bad;
-        add index, 1;
-    )
+    contains blocked, reserved, word;
+    match blocked (case TRUE (jmp bad;))
     push ret, t;
     ret;
 bad:
@@ -70,17 +68,10 @@ fn inkType[Document s] -> string (
     call t, inkNext(s);
     var word, "";
     get word, t, "text";
-    cmp word, "int";
-    je valid;
-    cmp word, "string";
-    je valid;
-    cmp word, "bool";
-    je valid;
-    cmp word, "float";
-    je valid;
-    reject t, fmt.Sprintf("unknown type %q", word);
-valid:
-    push ret, word;
+    match word (
+        case "int", "string", "bool", "float" (push ret, word;)
+        case _ (reject t, fmt.Sprintf("unknown type %q", word);)
+    )
 )
 
 fn inkEmit[Document s, Document t, string op, int n] -> Document (
@@ -95,17 +86,18 @@ fn inkEmit[Document s, Document t, string op, int n] -> Document (
     """, run;
     push ret, ins;
 )
-macro emit[op,n] (call ins, inkEmit(s,t,$op,$n);)
-macro patch[target] (
+// Instructions shared by the expression, statement and function parsers.
+keyword emit, [%op, %n] (call ins, inkEmit(s, t, %op, %n);)
+keyword patch, [%target] (
     countof pc, s, "code";
-    set $target, pc, "n";
+    set %target, pc, "n";
 )
-macro takeIf[word,label] (
-    call ok, inkTake(s,$word);
+keyword takeIf, [%word, %label] (
+    call ok, inkTake(s, %word);
     cmp ok, TRUE;
-    je $label;
+    je %label;
 )
-macro expect[word] (call inkExpect(s,$word);)
+keyword expect, [%word] (call inkExpect(s, %word);)
 
 // Record type obligations with source locations. Check them in the next
 // pass, including obligations inside branches that never execute.
@@ -165,11 +157,11 @@ fn inkHeader[Document s] -> Document (
     f.root.(map[string]any)["params"]=[]any{}
     }
     """, run;
-    expect!("(");
-    takeIf!(")",result);
+    expect "(";
+    takeIf ")",result;
 paramLoop:
     call param, inkName(s);
-    expect!(":");
+    expect ":";
     call typ, inkType(s);
     set param, typ, "type";
     """
@@ -178,11 +170,11 @@ paramLoop:
     info["params"]=append(info["params"].([]any),param.root)
     }
     """, run;
-    takeIf!(")",result);
-    expect!(",");
+    takeIf ")",result;
+    expect ",";
     jmp paramLoop;
 result:
-    expect!("->");
+    expect "->";
     call typ, inkType(s);
     set f, typ, "result";
     push ret, f;
@@ -200,7 +192,7 @@ fn inkInvoke[Document s, Document t] -> string (
     reject t, fmt.Sprintf("unknown function %q",name);
 args:
     countof count, f, "params";
-    takeIf!(")",finish);
+    takeIf ")",finish;
 next:
     cmp n, count;
     jge bad;
@@ -209,13 +201,13 @@ next:
     call got, inkExpr(s,1);
     call inkRequire(s,arg,want,got);
     add n, 1;
-    takeIf!(")",finish);
-    expect!(",");
+    takeIf ")",finish;
+    expect ",";
     jmp next;
 finish:
     cmp count, n;
     jne bad;
-    emit!("call",0);
+    emit "call",0;
     set ins, name, "name";
     set ins, n, "argc";
     get want, f, "result";
@@ -225,28 +217,16 @@ bad:
     reject t, fmt.Sprintf("%s expects %d arguments",name,count);
 )
 
-macro precedence[symbol,level] (
-    cmp op, $symbol;
-    jne %%next;
-    push ret, $level;
-    ret;
-%%next:
-)
 fn inkPrecedence[string op] -> int (
-    precedence!("||",1);
-    precedence!("&&",2);
-    precedence!("==",3);
-    precedence!("!=",3);
-    precedence!("<",4);
-    precedence!(">",4);
-    precedence!("<=",4);
-    precedence!(">=",4);
-    precedence!("+",5);
-    precedence!("-",5);
-    precedence!("*",6);
-    precedence!("/",6);
-    precedence!("%",6);
-    push ret, 0;
+    match op (
+        case "||" (push ret, 1;)
+        case "&&" (push ret, 2;)
+        case "==", "!=" (push ret, 3;)
+        case "<", ">", "<=", ">=" (push ret, 4;)
+        case "+", "-" (push ret, 5;)
+        case "*", "/", "%" (push ret, 6;)
+        case _ (push ret, 0;)
+    )
 )
 fn inkDepth[Document s, int delta] (
     var depth, 0;
@@ -271,70 +251,64 @@ fn inkExpr[Document s, int minimum] -> string (
     call t, inkNext(s);
     get op, t, "text";
     get kind, t, "kind";
-    cmp op, "(";
-    je group;
-    cmp op, "!";
-    je unary;
-    cmp op, "-";
-    je unary;
-    cmp op, "true";
-    je yes;
-    cmp op, "false";
-    je no;
-    cmp kind, .integer;
-    je integer;
-    cmp kind, .float;
-    je decimal;
-    cmp kind, .string;
-    je stringValue;
-    cmp kind, .word;
-    jne bad;
-    takeIf!("(",invoke);
+    match op (
+        case "(" (jmp group;)
+        case "!", "-" (jmp unary;)
+        case "true" (jmp yes;)
+        case "false" (jmp no;)
+    )
+    match kind (
+        case .integer (jmp integer;)
+        case .float (jmp decimal;)
+        case .string (jmp stringValue;)
+        case jne .word (jmp bad;)
+    )
+    takeIf "(",invoke;
     call binding, inkBinding(s,t,"");
     get slot, binding, "slot";
     get typ, binding, "type";
-    emit!("load",slot);
+    emit "load",slot;
     jmp binary;
 invoke:
     call typ, inkInvoke(s,t);
     jmp binary;
 group:
     call typ, inkExpr(s,1);
-    expect!(")");
+    expect ")";
     jmp binary;
 unary:
     call typ, inkExpr(s,7);
-    emit!("unary",0);
+    emit "unary",0;
     set ins, typ, "type";
     set ins, op, "operator";
     jmp binary;
 yes:
     mov typ, "bool";
-    emit!("int",1);
+    emit "int",1;
     jmp binary;
 no:
     mov typ, "bool";
-    emit!("int",0);
+    emit "int",0;
     jmp binary;
 integer:
     var [num, intErr], strconv.ParseInt(op,0,0);
     cmp intErr, nil;
     jne bad;
     mov typ, "int";
-    emit!("int",num);
+    emit "int",num;
     jmp binary;
 decimal:
     var [realValue, floatErr], strconv.ParseFloat(op,64);
     cmp floatErr, nil;
     jne bad;
     mov typ, "float";
-    emit!("float",0);
+    emit "float",0;
     set ins, realValue, "value";
     jmp binary;
 stringValue:
     mov typ, "string";
     get value, t, "value";
-    emit!("string",0);
+    emit "string",0;
     set ins, value, "value";
     jmp binary;
 bad:
@@ -351,7 +325,7 @@ binary:
     jle shortCircuit;
     call rhs, inkExpr(s,next);
     call inkRequire(s,t,typ,rhs);
-    emit!(op,0);
+    emit op,0;
     set ins, typ, "type";
     cmp level, 4;
     jg binary;
@@ -362,18 +336,18 @@ shortCircuit:
     call branch, inkEmit(s,t,"zero",0);
     cmp op, "&&";
     je andCase;
-    emit!("int",1);
+    emit "int",1;
     call end, inkEmit(s,t,"jump",0);
-    patch!(branch);
+    patch branch;
     call rhs, inkExpr(s,next);
     jmp join;
 andCase:
     call rhs, inkExpr(s,next);
     call end, inkEmit(s,t,"jump",0);
-    patch!(branch);
-    emit!("int",0);
+    patch branch;
+    emit "int",0;
 join:
-    patch!(end);
+    patch end;
     call inkRequire(s,t,"bool",rhs);
     mov typ, "bool";
     jmp binary;
@@ -384,7 +358,7 @@ done:
 
 fn inkBlock[Document s] -> bool (
     var (returns, FALSE; ok, FALSE; t, Document{};)
-    expect!("{");
+    expect "{";
     """
     {
     state:=s.root.(map[string]any)
@@ -392,7 +366,7 @@ fn inkBlock[Document s] -> bool (
     }
     """, run;
 next:
-    takeIf!("}",done);
+    takeIf "}",done;
     cmp returns, FALSE;
     je statement;
     call t, inkPeek(s);
@@ -411,10 +385,6 @@ done:
     push ret, returns;
 )
 
-macro statementKind[key,handler] (
-    cmp word, $key;
-    je $handler;
-)
 fn inkStatement[Document s] -> bool (
     var (
         t, Document{}; ins, Document{}; name, Document{}; binding, Document{};
@@ -425,27 +395,29 @@ fn inkStatement[Document s] -> bool (
     call inkDepth(s,1);
     call t, inkNext(s);
     get word, t, "text";
-    statementKind!("let",declare);
-    statementKind!("say",output);
-    statementKind!("if",condition);
-    statementKind!("while",loop);
-    statementKind!("repeat",times);
-    statementKind!("return",returnValue);
+    match word (
+        case "let" (jmp declare;)
+        case "say" (jmp output;)
+        case "if" (jmp condition;)
+        case "while" (jmp loop;)
+        case "repeat" (jmp times;)
+        case "return" (jmp returnValue;)
+    )
     get kind, t, "kind";
     cmp kind, .word;
     je assign;
     reject t, fmt.Sprintf("expected statement, got %q",word);
 assign:
-    takeIf!("(",invoke);
+    takeIf "(",invoke;
     call binding, inkBinding(s,t,"");
     get want, binding, "type";
-    expect!("=");
+    expect "=";
     call typ, inkExpr(s,1);
     call inkRequire(s,t,want,typ);
     jmp store;
 invoke:
     call typ, inkInvoke(s,t);
-    emit!("drop",0);
+    emit "drop",0;
     jmp semi;
 declare:
     call name, inkName(s);
@@ -454,7 +426,7 @@ declare:
     je init;
     call want, inkType(s);
 init:
-    expect!("=");
+    expect "=";
     call typ, inkExpr(s,1);
     cmp want, "";
     je bind;
@@ -463,11 +435,11 @@ bind:
     call binding, inkBinding(s,name,typ);
 store:
     get slot, binding, "slot";
-    emit!("store",slot);
+    emit "store",slot;
     jmp semi;
 output:
     call typ, inkExpr(s,1);
-    emit!("say",0);
+    emit "say",0;
     set ins, typ, "type";
     jmp semi;
 returnValue:
@@ -478,7 +450,7 @@ returnValue:
 result:
     call typ, inkExpr(s,1);
     call inkRequire(s,t,want,typ);
-    emit!("ret",0);
+    emit "ret",0;
     mov returns, TRUE;
     jmp semi;
 condition:
@@ -486,12 +458,12 @@ condition:
     call inkRequire(s,t,"bool",typ);
     call branch, inkEmit(s,t,"zero",0);
     call yes, inkBlock(s);
-    takeIf!("else",otherwise);
-    patch!(branch);
+    takeIf "else",otherwise;
+    patch branch;
     jmp done;
 otherwise:
     call end, inkEmit(s,t,"jump",0);
-    patch!(branch);
+    patch branch;
     call name, inkPeek(s);
     get word, name, "text";
     cmp word, "if";
@@ -501,7 +473,7 @@ otherwise:
 nested:
     call no, inkStatement(s);
 join:
-    patch!(end);
+    patch end;
     cmp yes, FALSE;
     je done;
     mov returns, no;
@@ -519,46 +491,39 @@ times:
     get counter, s, "slots";
     add slot, counter, 1;
     set s, slot, "slots";
-    emit!("store",counter);
+    emit "store",counter;
     countof start, s, "code";
-    emit!("load",counter);
-    emit!("int",0);
-    emit!(">",0);
+    emit "load",counter;
+    emit "int",0;
+    emit ">",0;
     set ins, "int", "type";
     call branch, inkEmit(s,t,"zero",0);
-    takeIf!("->",single);
+    takeIf "->",single;
     call ok, inkBlock(s);
     jmp decrement;
 single:
     call typ, inkExpr(s,1);
-    emit!("say",0);
+    emit "say",0;
     set ins, typ, "type";
-    expect!(";");
+    expect ";";
 decrement:
-    emit!("load",counter);
-    emit!("int",1);
-    emit!("-",0);
+    emit "load",counter;
+    emit "int",1;
+    emit "-",0;
     set ins, "int", "type";
-    emit!("store",counter);
+    emit "store",counter;
 backward:
-    emit!("jump",start);
-    patch!(branch);
+    emit "jump",start;
+    patch branch;
     jmp done;
 semi:
-    expect!(";");
+    expect ";";
 done:
     call inkDepth(s,-1);
     push ret, returns;
 )
 
 // Collect all signatures first so forward and mutually recursive calls work.
-macro keyword[role, spelling] (
-    cmp kind, $role;
-    jne %%next;
-    set t, $spelling, "text";
-    jmp original;
-%%next:
-)
 fn inkParse[Document tokens] -> Document (
     var (
         s, Document{}; t, Document{}; f, Document{}; header, Document{};
@@ -583,17 +548,11 @@ fn inkParse[Document tokens] -> Document (
         cmp err, nil;
         jne normalized;
         get kind, t, "kind";
-        keyword!(.say,"say");
-        keyword!(.let,"let");
-        keyword!(.fn,"fn");
-        keyword!(.return,"return");
-        keyword!(.if,"if");
-        keyword!(.else,"else");
-        keyword!(.while,"while");
-        keyword!(.repeat,"repeat");
-        keyword!(.true,"true");
-        keyword!(.false,"false");
-original:
+        match kind (
+            case .say, .let, .fn, .return, .if, .else, .while, .repeat, .true, .false (
+                set t, fmt.Sprint(kind), "text";
+            )
+        )
         set t, base, "kind";
 normalized:
         add i, 1;
@@ -604,9 +563,11 @@ signatures:
     cmp word, "";
     je begin;
     call t, inkNext(s);
-    statementKind!("{",deeper);
-    statementKind!("}",shallower);
-    statementKind!("fn",signature);
+    match word (
+        case "{" (jmp deeper;)
+        case "}" (jmp shallower;)
+        case "fn" (jmp signature;)
+    )
     jmp signatures;
 deeper:
     add depth, 1;
@@ -637,7 +598,7 @@ next:
     get word, t, "text";
     cmp word, "";
     je finish;
-    statementKind!("fn",function);
+    match word (case "fn" (jmp function;))
     call returns, inkStatement(s);
     jmp next;
 function:
@@ -684,10 +645,10 @@ returned:
     state["scopes"]=state["outer"]
     }
     """, run;
-    patch!(skip);
+    patch skip;
     jmp next;
 finish:
-    emit!("end",0);
+    emit "end",0;
     """
     {
     state:=s.root.(map[string]any)
@@ -723,10 +684,10 @@ compatible:
     repeat count (
         get ins, s, "code", i;
         get op, ins, "op";
-        cmp op, "call";
-        je link;
-        cmp op, "unary";
-        je unary;
+        match op (
+            case "call" (jmp link;)
+            case "unary" (jmp unary;)
+        )
         call level, inkPrecedence(op);
         cmp level, 3;
         jle next;
@@ -757,11 +718,10 @@ remainder:
         je next;
         reject ins, fmt.Sprintf("expected int, got %s",typ);
 numeric:
-        cmp typ, "int";
-        je next;
-        cmp typ, "float";
-        je next;
-        reject ins, fmt.Sprintf("invalid %s operator for %s",op,typ);
+        match typ (
+            case "int", "float" (jmp next;)
+            case _ (reject ins, fmt.Sprintf("invalid %s operator for %s",op,typ);)
+        )
 link:
         get name, ins, "name";
         get f, s, "functions", name;

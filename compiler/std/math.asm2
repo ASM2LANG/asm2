@@ -14,3 +14,102 @@ keyword clamp, [%dst, %x, %lo, %hi] (
         case jg %hi (mov %dst, %hi;)
     )
 )
+
+keyword absval, [%dst, %x] (
+    var %dst, %x;
+    match float(%dst) (case jl 0.0 (mov %dst, -%dst;))
+)
+
+keyword minimum, [%dst, %xs] (var %dst, slices.Min(%xs);)
+keyword maximum, [%dst, %xs] (var %dst, slices.Max(%xs);)
+keyword sum, [%dst, %xs] (fold %dst, %%x in %xs, 0 -> add %dst, %%x;)
+keyword product, [%dst, %xs] (fold %dst, %%x in %xs, 1 -> mul %dst, %%x;)
+
+keyword mean, [%dst, %xs] (
+    var %%data, %xs;
+    fold %dst, %%x in %%data, 0.0 -> add %dst, float(%%x);
+    div %dst, float(len(%%data));
+)
+
+// The middle pair coincides for odd lengths.
+keyword median, [%dst, %xs] (
+    collect %%data, %%x in %xs -> float(%%x);
+    slices.Sort(%%data);
+    var %%lo, len(%%data);
+    var %%hi, %%lo;
+    sub %%lo, 1;
+    div %%lo, 2;
+    div %%hi, 2;
+    var %dst, math.NaN();
+    match len(%%data) (
+        case jg 0 (
+            div %dst, %%data[%%lo], 2.0;
+            var %%half, %%data[%%hi];
+            div %%half, 2.0;
+            add %dst, %%half;
+        )
+    )
+)
+
+// Population variance and standard deviation.
+keyword variance, [%dst, %xs] (
+    var %%data, %xs;
+    mean %%avg, %%data;
+    var %%i, 0;
+    var %dst, 0.0;
+    repeat len(%%data) (
+        var %%delta, float(%%data[%%i]);
+        sub %%delta, %%avg;
+        mul %%delta, %%delta;
+        add %dst, %%delta;
+        add %%i, 1;
+    )
+    div %dst, float(len(%%data));
+)
+keyword stddev, [%dst, %xs] (
+    variance %%v, %xs;
+    var %dst, math.Sqrt(%%v);
+)
+
+keyword gcd, [%dst, %left, %right] (
+    var %dst, %left;
+    var %%b, %right;
+    var %%r, 0;
+%%again:
+    cmp %%b, 0;
+    je %%done;
+    mod %%r, %dst, %%b;
+    mov %dst, %%b;
+    mov %%b, %%r;
+    jmp %%again;
+%%done:
+    match %dst (case jl 0 (mov %dst, -%dst;))
+)
+
+keyword lcm, [%dst, %left, %right] (
+    var %%a, %left;
+    var %%b, %right;
+    gcd %%g, %%a, %%b;
+    var %dst, 0;
+    match %%g (
+        case jne 0 (
+            div %dst, %%a, %%g;
+            mul %dst, %%b;
+            match %dst (case jl 0 (mov %dst, -%dst;))
+        )
+    )
+)
+
+keyword power, [%dst, %base, %exp] (var %dst, math.Pow(float(%base), float(%exp));)
+keyword sqrt, [%dst, %x] (var %dst, math.Sqrt(float(%x));)
+keyword round, [%dst, %x] (var %dst, math.Round(float(%x));)
+keyword floor, [%dst, %x] (var %dst, math.Floor(float(%x));)
+keyword ceil, [%dst, %x] (var %dst, math.Ceil(float(%x));)
+
+keyword lerp, [%dst, %start, %end, %t] (
+    var %%a, float(%start);
+    var %dst, float(%end);
+    sub %dst, %%a;
+    mul %dst, float(%t);
+    add %dst, %%a;
+)

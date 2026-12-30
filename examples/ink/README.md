@@ -92,7 +92,10 @@ syntax.
 
 ## How the interpreter works
 
-The asm2 entry point reads the file, defines a custom keyword and calls
+The [entry point](main.asm2) drops the executable name with `skip` from
+`std/list`. An array pattern such as `case ["--check", _]` recognizes
+the flag and file name. The entry point reads the file, registers
+`print` as another spelling of `say` and calls
 `lex` and `staticly_analyze`. The [asm2 grammar](grammar.asm2) supplies two passes.
 
 ```asm2
@@ -104,6 +107,22 @@ emits instructions and records the types that must agree. `inkCheck`
 validates those constraints, checks operator types and links calls. The pipeline checks unused functions
 and both arms of a conditional before execution starts. A successful check
 doesn't guarantee termination or rule out runtime errors such as division by zero.
+
+The grammar defines four instructions with `keyword`. `expect` consumes
+required syntax, `takeIf` branches when a token matches, `emit` writes
+an instruction and `patch` fills in a forward branch target. Operator
+precedence and the machine's opcode dispatch use `match`.
+
+The [backend](backend.asm2) builds each function header from a list
+comprehension. `extraArgs` uses `jointext` from `std/text` to put commas
+between arguments and omits the leading comma for zero parameters.
+
+```asm2
+collect fields, i in range(params) -> fmt.Sprintf("InkReg v%d",i);
+extraArgs fields;
+```
+
+These are asm2 implementation features. The Ink source syntax stays the same.
 
 The [asm2 machine](machine.asm2) executes instructions with a program counter,
 a stack and saved call frames. The checked Document contains `locals` and

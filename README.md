@@ -120,6 +120,23 @@ as `-> call double[int](x)`. Generic projections require explicit type
 arguments. Omit the arrow to keep the selected elements unchanged.
 The integer remainder instruction also works alone as `mod dst, x, 2;`.
 
+Use `range(n)` inside `collect` and `fold` for indices from zero through
+`n - 1`. Nonpositive counts run zero times. `len(xs)` counts array or slice
+elements, or bytes for a string. `float(x)` converts a number to a float.
+Unary minus also works with numeric variables and fields.
+
+`fold` declares one accumulator, initializes it with the seed after the
+source, then updates it for each selected element. An empty input returns
+the seed. Its type normally comes from the seed. Integer literal seeds
+adapt to float elements and numeric type registers.
+
+```asm2
+collect ids, i in range(5);                        // [0 1 2 3 4]
+fold total, x in ids, 0 -> add total, x;         // 10
+fold big, x in ids, 0, jg 2 -> add big, x;       // 7
+fold sumf, x in ids, 0.0 -> add sumf, float(x);  // 10.0
+```
+
 ## Pattern matching
 
 `match` evaluates the subject once and runs the first matching case.
@@ -177,11 +194,14 @@ Each module is written in asm2 and embedded in the compiler. Import only
 the ones you need. Each instruction declares its first operand as a new
 destination. The list operations leave the source unchanged.
 
-| Import | Instructions |
+See the [full keyword reference](compiler/std/README.md) for operand order,
+return types, indexing and empty-input behavior.
+
+| Import | Operations |
 | --- | --- |
-| [`"std/list"`](compiler/std/list.asm2) | `copylist dst, xs;`, `sorted dst, xs;`, `unique dst, xs;` (sorted distinct values) |
-| [`"std/math"`](compiler/std/math.asm2) | `square dst, x;`, `squares dst, xs;`, `clamp dst, x, lo, hi;` |
-| [`"std/text"`](compiler/std/text.asm2) | `trim dst, s;`, `words dst, s;`, `normalize dst, s;` (lowercase with single spaces) |
+| [`"std/list"`](compiler/std/list.asm2) | Build ranges, search, count, sort, copy, insert, remove and combine lists |
+| [`"std/math"`](compiler/std/math.asm2) | Totals, products, statistics, GCD, LCM, interpolation and rounding |
+| [`"std/text"`](compiler/std/text.asm2) | Search, split, join, trim, normalize, replace, quote, reverse and pad text |
 
 ```asm2
 import "std/list";
@@ -194,8 +214,12 @@ normalize title, "  ASm2   List   Demo  ";
 say title, scores; // asm2 list demo [4 9]
 ```
 
-Run [the complete example](examples/collections.asm2) with
-`go run . run examples/collections.asm2`.
+Try [collections](examples/collections.asm2) and [a sensor report](examples/statistics.asm2).
+
+```sh
+go run . run examples/collections.asm2
+go run . run examples/statistics.asm2
+```
 
 ## Instruction macros
 
@@ -414,8 +438,8 @@ Run the [click counter](examples/raygui.asm2) with `go run . run examples/raygui
 permissions. Blocks accept literal source only.
 
 Use `go run . run path/to/main.asm2 -- arg1 arg2` to pass program arguments.
-The [Ink entry point](examples/ink/main.asm2) reads them with an alias for
-`os` and an inline Go block.
+The [Ink entry point](examples/ink/main.asm2) reads them using `skip` on
+`system.Args` and matches the resulting argument list.
 
 ## Custom tokens, lexical analysis and type checking
 

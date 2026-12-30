@@ -3,20 +3,52 @@ package compiler
 import (
 	"fmt"
 	"strings"
+	"text/scanner"
 )
 
-// collect creates a typed slice. The iterator lives only in the projection
+// collect creates a typed slice or folds into one accumulator.
+// The iterator lives only in the projection
 // and predicates, and the range expression is evaluated once.
-func (c *compiler) collect() {
+func (c *compiler) collect(fold bool) {
 	dst := c.fresh()
 	c.expect(",")
 	item := c.ident()
 	c.expect("in")
-	src := c.expr()
-	if !strings.HasPrefix(src.typ, "[") {
-		fail(c.start, "collect requires an array or slice, got %s", src.typ)
+	var src value
+	elem := "int"
+	indices := c.tok == "range" && c.cursor < len(c.tokens) && c.tokens[c.cursor].tok == "("
+	if indices {
+		c.next()
+		c.expect("(")
+		src = c.expr()
+		c.expect(")")
+		if src.typ != "int" {
+			fail(c.start, "range requires an integer count")
+		}
+	} else {
+		src = c.expr()
+		if !strings.HasPrefix(src.typ, "[") {
+			fail(c.start, "expected an array or slice, got %s", src.typ)
+		}
+		elem = src.typ[strings.IndexByte(src.typ, ']')+1:]
 	}
-	elem := src.typ[strings.IndexByte(src.typ, ']')+1:]
+	var seed value
+	var accType string
+	if fold {
+		if item == dst {
+			fail(c.start, "fold requires distinct accumulator and iterator names")
+		}
+		c.expect(",")
+		literal := c.kind == scanner.Int || (c.tok == "-" && c.cursor < len(c.tokens) && c.tokens[c.cursor].kind == scanner.Int)
+		seed = c.expr()
+		accType = seed.typ
+		// A literal seed can take the element type, including a numeric type register.
+		bound := c.types.bounds[elem]
+		if literal && (elem == "float64" || bound == "number" || bound == "integer") {
+			accType = elem
+		}
+		c.symbols[dst] = accType
+	}
 	if item == "TRUE" || item == "FALSE" || item == "Document" || c.enums[item] != nil || c.structs[name(item)] != nil {
 		fail(c.start, "invalid iterator %q", item)
 	}
@@ -36,7 +68,8 @@ func (c *compiler) collect() {
 		guards = append(guards, c.pattern(subject))
 	}
 	result := value{id, elem}
-	if c.take("-") {
+	if fold || c.tok == "-" {
+		c.expect("-")
 		c.expect(">")
 		result = c.collectValue()
 	}
@@ -52,18 +85,28 @@ func (c *compiler) collect() {
 		c.params[item] = param
 	}
 	typ := "[]" + result.typ
-	c.symbols[dst] = typ
 	out := name(dst)
+	init := typ + "{}"
+	update := out + " = append(" + out + ", " + result.code + ")"
+	if fold {
+		typ, init = accType, seed.code
+		update = out + " = " + result.code
+	}
+	c.symbols[dst] = typ
 	decl := "var " + out + " " + typ
-	assign := out + " = " + typ + "{}"
+	assign := out + " = " + init
 	c.locals = append(c.locals, local{len(c.body), decl, assign})
-	c.emit(decl + " = " + typ + "{}")
-	c.emit("for _, " + id + " := range " + src.code + " {")
+	c.emit(decl + " = " + init)
+	iter := "_, " + id
+	if indices {
+		iter = id
+	}
+	c.emit("for " + iter + " := range " + src.code + " {")
 	c.emit("_ = " + id)
 	if len(guards) > 0 {
 		c.emit("if " + strings.Join(guards, " && ") + " {")
 	}
-	c.emit(out + " = append(" + out + ", " + result.code + ")")
+	c.emit(update)
 	if len(guards) > 0 {
 		c.emit("}")
 	}

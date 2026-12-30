@@ -11,37 +11,22 @@ construction Memory (
     bases, [1024]int;
 )
 
-macro dispatch[instruction, handler] (
-    cmp op, $instruction;
-    je $handler;
+keyword arithmetic, [%field, %zero] (
+    match op (
+        case "+" (add a.%field, b.%field;)
+        case "-" (sub a.%field, b.%field;)
+        case "*" (mul a.%field, b.%field;)
+        case "/" (
+            cmp b.%field, %zero;
+            je divideZero;
+            div a.%field, b.%field;
+        )
+        case _ (compareValues %field;)
+    )
+    jmp result;
 )
-macro arithmetic[field, zero] (
-    cmp op, "+";
-    jne %%minus;
-    add a.$field, b.$field;
-    jmp result;
-%%minus:
-    cmp op, "-";
-    jne %%times;
-    sub a.$field, b.$field;
-    jmp result;
-%%times:
-    cmp op, "*";
-    jne %%divide;
-    mul a.$field, b.$field;
-    jmp result;
-%%divide:
-    cmp op, "/";
-    jne %%compare;
-    cmp b.$field, $zero;
-    je divideZero;
-    div a.$field, b.$field;
-    jmp result;
-%%compare:
-    compareValues!($field);
-)
-macro compareValues[field] (
-    cmp a.$field, b.$field;
+keyword compareValues, [%field] (
+    cmp a.%field, b.%field;
     jl less;
     jg greater;
     jmp equal;
@@ -62,54 +47,50 @@ fetch:
     get op, ins, "op";
     get n, ins, "n";
     add pc, 1;
-    dispatch!("end", done);
-    dispatch!("jump", jump);
-    dispatch!("zero", branch);
-    dispatch!("call", invoke);
-    dispatch!("ret", resume);
-    dispatch!("store", store);
-    dispatch!("drop", drop);
-    dispatch!("say", output);
-    dispatch!("load", loadValue);
-    dispatch!("int", integer);
-    dispatch!("float", decimal);
-    dispatch!("string", text);
+    match op (
+        case "end" (jmp done;)
+        case "jump" (jmp jump;)
+        case "zero" (jmp branch;)
+        case "call" (jmp invoke;)
+        case "ret" (jmp resume;)
+        case "store" (jmp store;)
+        case "drop" (jmp drop;)
+        case "say" (jmp output;)
+        case "load" (jmp loadValue;)
+        case "int" (jmp integer;)
+        case "float" (jmp decimal;)
+        case "string" (jmp text;)
+    )
 
     get kind, ins, "type";
     sub sp, 1;
     mov b, memory.data[sp];
-    dispatch!("unary", unary);
+    match op (
+        case "unary" (jmp unary;)
+    )
     sub sp, 1;
     mov a, memory.data[sp];
-    cmp kind, "string";
-    je strings;
-    cmp kind, "float";
-    je floats;
-    dispatch!("%", remainder);
-    arithmetic!(i, 0);
-floats:
-    arithmetic!(f, 0.0);
+    match kind (
+        case "string" (jmp strings;)
+        case "float" (arithmetic f, 0.0;)
+    )
+    match op (case "%" (jmp remainder;))
+    arithmetic i, 0;
 strings:
     cmp op, "+";
     jne order;
     add a.s, b.s;
     jmp result;
 order:
-    compareValues!(s);
+    compareValues s;
 less:
-    dispatch!("<", yes);
-    dispatch!("<=", yes);
-    dispatch!("!=", yes);
+    match op (case "<", "<=", "!=" (jmp yes;))
     jmp no;
 greater:
-    dispatch!(">", yes);
-    dispatch!(">=", yes);
-    dispatch!("!=", yes);
+    match op (case ">", ">=", "!=" (jmp yes;))
     jmp no;
 equal:
-    dispatch!("==", yes);
-    dispatch!("<=", yes);
-    dispatch!(">=", yes);
+    match op (case "==", "<=", ">=" (jmp yes;))
 no:
     mov a.i, 0;
     jmp result;
@@ -119,23 +100,15 @@ yes:
 remainder:
     cmp b.i, 0;
     je divideZero;
-    """
-    a.i %= b.i
-    """, run;
+    mod a.i, b.i;
     jmp result;
 unary:
     mov a, b;
-    cmp kind, "bool";
-    jne negate;
-    sub a.i, 1, b.i;
-    jmp result;
-negate:
-    cmp kind, "float";
-    je negFloat;
-    mul a.i, -1;
-    jmp result;
-negFloat:
-    mul a.f, -1.0;
+    match kind (
+        case "bool" (sub a.i, 1, b.i;)
+        case "float" (mov a.f, -b.f;)
+        case _ (mov a.i, -b.i;)
+    )
     jmp result;
 
 integer:
@@ -200,27 +173,17 @@ output:
     sub sp, 1;
     mov a, memory.data[sp];
     get kind, ins, "type";
-    cmp kind, "int";
-    je showInt;
-    cmp kind, "float";
-    je showFloat;
-    cmp kind, "string";
-    je showText;
-    cmp a.i, 0;
-    je showFalse;
-    say TRUE;
-    jmp fetch;
-showFalse:
-    say FALSE;
-    jmp fetch;
-showInt:
-    say a.i;
-    jmp fetch;
-showFloat:
-    say a.f;
-    jmp fetch;
-showText:
-    say a.s;
+    match kind (
+        case "int" (say a.i;)
+        case "float" (say a.f;)
+        case "string" (say a.s;)
+        case _ (
+            match a.i (
+                case 0 (say FALSE;)
+                case _ (say TRUE;)
+            )
+        )
+    )
     jmp fetch;
 overflow:
     mov problem, "stack limit exceeded";

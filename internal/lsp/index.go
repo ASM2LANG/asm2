@@ -103,6 +103,9 @@ var help = map[string]string{
 	"staticly_analyze": "staticly_analyze result, tokens, @parse, @check;   Chain Document passes. Omit passes for Ink.",
 	"reject":           "reject token, message;   Stop analysis at the token location.",
 	"mod":              "mod dst, a, b;   Store the integer remainder.",
+	"fold":             "fold total, x in items, 0 -> add total, x;   Update one accumulator.",
+	"range":            "range(n)   Iterate from 0 up to n, excluding n, in collect or fold.",
+	"len":              "len(value)   Count elements or string bytes.",
 	"collect":          "collect dst, x in items, jg 0 -> mul x, x;   Create a filtered slice.",
 	"match":            "match value ( case 0 (...) case jg 0 (...) case _ (...) )",
 	"case":             "case pattern, alternative ( instructions )",
@@ -189,8 +192,8 @@ func index(ts []token) ([]symbol, []int, []block) {
 			current = child
 		}
 		switch t.text {
-		case "collect":
-			add(i+1, 13, "collected slice "+at(i+1), current)
+		case "collect", "fold":
+			add(i+1, 13, t.text+" result "+at(i+1), current)
 		case "fn", "closure", "macro", "defmacro", "keyword":
 			start := i + 2
 			if t.text == "keyword" {

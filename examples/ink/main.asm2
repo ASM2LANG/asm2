@@ -5,19 +5,20 @@ alias system, "os";
 var path, "demo.ink";
 var checkOnly, FALSE;
 
-// Trusted Go statements can use asm2 aliases and variables.
-"""
-args := system.Args[1:]
-if len(args) > 0 && args[0] == "--check" {
-    checkOnly = true
-    args = args[1:]
-}
-if len(args) > 1 {
-    fmt.Fprintln(system.Stderr, "usage: ink [--check] [file.ink]")
-    system.Exit(2)
-}
-if len(args) == 1 { path = args[0] }
-""", run;
+skip args, system.Args, 1;
+match args (
+    case [] ()
+    case ["--check"] (mov checkOnly, TRUE;)
+    case ["--check", _] (
+        mov checkOnly, TRUE;
+        mov path, args[1];
+    )
+    case [_] (mov path, args[0];)
+    case _ (
+        fmt.Fprintln(system.Stderr, "usage: ink [--check] [file.ink]");
+        system.Exit(2);
+    )
+)
 
 // Add a second spelling for say. The rule carries its declaration
 // location. Each occurrence gets its own location in the input file.
@@ -28,7 +29,4 @@ var program, Document{};
 readfile source, path;
 lex tokens, source, path, say;
 staticly_analyze program, tokens, @inkParse, @inkCheck;
-cmp checkOnly, TRUE;
-je done;
-call execute(program);
-done:
+match checkOnly (case FALSE (call execute(program);))

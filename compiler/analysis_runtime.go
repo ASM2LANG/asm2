@@ -2,7 +2,8 @@
 package compiler
 
 import asmInkGo0 "fmt"
-import asmInkGo1 "strconv"
+import asmInkGo1 "slices"
+import asmInkGo2 "strconv"
 
 // BEGIN ANALYSIS RUNTIME
 func asmInkPeek(asmParam_s asmDocument) (asmRet asmDocument) {
@@ -85,8 +86,7 @@ func asmInkName(asmParam_s asmDocument) (asmRet asmDocument) {
 	var kind asmAtom
 	var word string
 	var reserved [10]string
-	var index int
-	var asmRepeat351 int
+	var blocked bool
 	t = asmDocument{root: map[string]any{}}
 	_ = t
 	t = asmInkNext(asmParam_s)
@@ -104,17 +104,12 @@ func asmInkName(asmParam_s asmDocument) (asmRet asmDocument) {
 	asmMust(asmFile("get", &word, t, "text"))
 	reserved = [10]string{"let", "say", "fn", "return", "if", "else", "while", "repeat", "true", "false"}
 	_ = reserved
-	index = 0
-	_ = index
-	asmRepeat351 = 10
-	for ; asmRepeat351 > 0; asmRepeat351-- {
-		{
-			var asmLeft, asmRight string = word, reserved[index]
-			if asmLeft == asmRight {
-				goto asmLabel_bad
-			}
-		}
-		index += 1
+	blocked = asmInkGo1.Contains(reserved[:], word)
+	_ = blocked
+	switch asmMatch358 := blocked; {
+	case asmMatch358 == true:
+		_ = asmMatch358
+		goto asmLabel_bad
 	}
 	asmRet = t
 	return
@@ -131,33 +126,14 @@ func asmInkType(asmParam_s asmDocument) (asmRet string) {
 	word = ""
 	_ = word
 	asmMust(asmFile("get", &word, t, "text"))
-	{
-		var asmLeft, asmRight string = word, "int"
-		if asmLeft == asmRight {
-			goto asmLabel_valid
-		}
+	switch asmMatch421 := word; {
+	case asmMatch421 == "int", asmMatch421 == "string", asmMatch421 == "bool", asmMatch421 == "float":
+		_ = asmMatch421
+		asmRet = word
+	default:
+		_ = asmMatch421
+		asmReject(t, asmInkGo0.Sprintf("unknown type %q", word))
 	}
-	{
-		var asmLeft, asmRight string = word, "string"
-		if asmLeft == asmRight {
-			goto asmLabel_valid
-		}
-	}
-	{
-		var asmLeft, asmRight string = word, "bool"
-		if asmLeft == asmRight {
-			goto asmLabel_valid
-		}
-	}
-	{
-		var asmLeft, asmRight string = word, "float"
-		if asmLeft == asmRight {
-			goto asmLabel_valid
-		}
-	}
-	asmReject(t, asmInkGo0.Sprintf("unknown type %q", word))
-asmLabel_valid:
-	asmRet = word
 	return
 }
 func asmInkEmit(asmParam_s asmDocument, asmParam_t asmDocument, asmParam_op string, asmParam_n int) (asmRet asmDocument) {
@@ -389,124 +365,29 @@ asmLabel_bad:
 	return
 }
 func asmInkPrecedence(asmParam_op string) (asmRet int) {
-	{
-		var asmLeft, asmRight string = asmParam_op, "||"
-		if asmLeft != asmRight {
-			goto asmLabel_asmMacro11_next
-		}
+	switch asmMatch1104 := asmParam_op; {
+	case asmMatch1104 == "||":
+		_ = asmMatch1104
+		asmRet = 1
+	case asmMatch1104 == "&&":
+		_ = asmMatch1104
+		asmRet = 2
+	case asmMatch1104 == "==", asmMatch1104 == "!=":
+		_ = asmMatch1104
+		asmRet = 3
+	case asmMatch1104 == "<", asmMatch1104 == ">", asmMatch1104 == "<=", asmMatch1104 == ">=":
+		_ = asmMatch1104
+		asmRet = 4
+	case asmMatch1104 == "+", asmMatch1104 == "-":
+		_ = asmMatch1104
+		asmRet = 5
+	case asmMatch1104 == "*", asmMatch1104 == "/", asmMatch1104 == "%":
+		_ = asmMatch1104
+		asmRet = 6
+	default:
+		_ = asmMatch1104
+		asmRet = 0
 	}
-	asmRet = 1
-	return
-asmLabel_asmMacro11_next:
-	{
-		var asmLeft, asmRight string = asmParam_op, "&&"
-		if asmLeft != asmRight {
-			goto asmLabel_asmMacro12_next
-		}
-	}
-	asmRet = 2
-	return
-asmLabel_asmMacro12_next:
-	{
-		var asmLeft, asmRight string = asmParam_op, "=="
-		if asmLeft != asmRight {
-			goto asmLabel_asmMacro13_next
-		}
-	}
-	asmRet = 3
-	return
-asmLabel_asmMacro13_next:
-	{
-		var asmLeft, asmRight string = asmParam_op, "!="
-		if asmLeft != asmRight {
-			goto asmLabel_asmMacro14_next
-		}
-	}
-	asmRet = 3
-	return
-asmLabel_asmMacro14_next:
-	{
-		var asmLeft, asmRight string = asmParam_op, "<"
-		if asmLeft != asmRight {
-			goto asmLabel_asmMacro15_next
-		}
-	}
-	asmRet = 4
-	return
-asmLabel_asmMacro15_next:
-	{
-		var asmLeft, asmRight string = asmParam_op, ">"
-		if asmLeft != asmRight {
-			goto asmLabel_asmMacro16_next
-		}
-	}
-	asmRet = 4
-	return
-asmLabel_asmMacro16_next:
-	{
-		var asmLeft, asmRight string = asmParam_op, "<="
-		if asmLeft != asmRight {
-			goto asmLabel_asmMacro17_next
-		}
-	}
-	asmRet = 4
-	return
-asmLabel_asmMacro17_next:
-	{
-		var asmLeft, asmRight string = asmParam_op, ">="
-		if asmLeft != asmRight {
-			goto asmLabel_asmMacro18_next
-		}
-	}
-	asmRet = 4
-	return
-asmLabel_asmMacro18_next:
-	{
-		var asmLeft, asmRight string = asmParam_op, "+"
-		if asmLeft != asmRight {
-			goto asmLabel_asmMacro19_next
-		}
-	}
-	asmRet = 5
-	return
-asmLabel_asmMacro19_next:
-	{
-		var asmLeft, asmRight string = asmParam_op, "-"
-		if asmLeft != asmRight {
-			goto asmLabel_asmMacro20_next
-		}
-	}
-	asmRet = 5
-	return
-asmLabel_asmMacro20_next:
-	{
-		var asmLeft, asmRight string = asmParam_op, "*"
-		if asmLeft != asmRight {
-			goto asmLabel_asmMacro21_next
-		}
-	}
-	asmRet = 6
-	return
-asmLabel_asmMacro21_next:
-	{
-		var asmLeft, asmRight string = asmParam_op, "/"
-		if asmLeft != asmRight {
-			goto asmLabel_asmMacro22_next
-		}
-	}
-	asmRet = 6
-	return
-asmLabel_asmMacro22_next:
-	{
-		var asmLeft, asmRight string = asmParam_op, "%"
-		if asmLeft != asmRight {
-			goto asmLabel_asmMacro23_next
-		}
-	}
-	asmRet = 6
-	return
-asmLabel_asmMacro23_next:
-	asmRet = 0
 	return
 }
 func asmInkDepth(asmParam_s asmDocument, asmParam_delta int) {
@@ -583,59 +464,33 @@ func asmInkExpr(asmParam_s asmDocument, asmParam_minimum int) (asmRet string) {
 	t = asmInkNext(asmParam_s)
 	asmMust(asmFile("get", &op, t, "text"))
 	asmMust(asmFile("get", &kind, t, "kind"))
-	{
-		var asmLeft, asmRight string = op, "("
-		if asmLeft == asmRight {
-			goto asmLabel_group
-		}
+	switch asmMatch1368 := op; {
+	case asmMatch1368 == "(":
+		_ = asmMatch1368
+		goto asmLabel_group
+	case asmMatch1368 == "!", asmMatch1368 == "-":
+		_ = asmMatch1368
+		goto asmLabel_unary
+	case asmMatch1368 == "true":
+		_ = asmMatch1368
+		goto asmLabel_yes
+	case asmMatch1368 == "false":
+		_ = asmMatch1368
+		goto asmLabel_no
 	}
-	{
-		var asmLeft, asmRight string = op, "!"
-		if asmLeft == asmRight {
-			goto asmLabel_unary
-		}
-	}
-	{
-		var asmLeft, asmRight string = op, "-"
-		if asmLeft == asmRight {
-			goto asmLabel_unary
-		}
-	}
-	{
-		var asmLeft, asmRight string = op, "true"
-		if asmLeft == asmRight {
-			goto asmLabel_yes
-		}
-	}
-	{
-		var asmLeft, asmRight string = op, "false"
-		if asmLeft == asmRight {
-			goto asmLabel_no
-		}
-	}
-	{
-		var asmLeft, asmRight asmAtom = kind, asmAtom("integer")
-		if asmLeft == asmRight {
-			goto asmLabel_integer
-		}
-	}
-	{
-		var asmLeft, asmRight asmAtom = kind, asmAtom("float")
-		if asmLeft == asmRight {
-			goto asmLabel_decimal
-		}
-	}
-	{
-		var asmLeft, asmRight asmAtom = kind, asmAtom("string")
-		if asmLeft == asmRight {
-			goto asmLabel_stringValue
-		}
-	}
-	{
-		var asmLeft, asmRight asmAtom = kind, asmAtom("word")
-		if asmLeft != asmRight {
-			goto asmLabel_bad
-		}
+	switch asmMatch1402 := kind; {
+	case asmMatch1402 == asmAtom("integer"):
+		_ = asmMatch1402
+		goto asmLabel_integer
+	case asmMatch1402 == asmAtom("float"):
+		_ = asmMatch1402
+		goto asmLabel_decimal
+	case asmMatch1402 == asmAtom("string"):
+		_ = asmMatch1402
+		goto asmLabel_stringValue
+	case asmMatch1402 != asmAtom("word"):
+		_ = asmMatch1402
+		goto asmLabel_bad
 	}
 	ok = asmInkTake(asmParam_s, "(")
 	{
@@ -676,7 +531,7 @@ asmLabel_integer:
 
 	_ = intErr
 	{
-		asmResult0, asmResult1 := asmInkGo1.ParseInt(op, 0, 0)
+		asmResult0, asmResult1 := asmInkGo2.ParseInt(op, 0, 0)
 		num = int(asmResult0)
 		intErr = asmResult1
 	}
@@ -695,7 +550,7 @@ asmLabel_decimal:
 
 	_ = floatErr
 	{
-		asmResult0, asmResult1 := asmInkGo1.ParseFloat(op, 64)
+		asmResult0, asmResult1 := asmInkGo2.ParseFloat(op, 64)
 		realValue = asmResult0
 		floatErr = asmResult1
 	}
@@ -884,41 +739,25 @@ func asmInkStatement(asmParam_s asmDocument) (asmRet bool) {
 	asmInkDepth(asmParam_s, 1)
 	t = asmInkNext(asmParam_s)
 	asmMust(asmFile("get", &word, t, "text"))
-	{
-		var asmLeft, asmRight string = word, "let"
-		if asmLeft == asmRight {
-			goto asmLabel_declare
-		}
-	}
-	{
-		var asmLeft, asmRight string = word, "say"
-		if asmLeft == asmRight {
-			goto asmLabel_output
-		}
-	}
-	{
-		var asmLeft, asmRight string = word, "if"
-		if asmLeft == asmRight {
-			goto asmLabel_condition
-		}
-	}
-	{
-		var asmLeft, asmRight string = word, "while"
-		if asmLeft == asmRight {
-			goto asmLabel_loop
-		}
-	}
-	{
-		var asmLeft, asmRight string = word, "repeat"
-		if asmLeft == asmRight {
-			goto asmLabel_times
-		}
-	}
-	{
-		var asmLeft, asmRight string = word, "return"
-		if asmLeft == asmRight {
-			goto asmLabel_returnValue
-		}
+	switch asmMatch2325 := word; {
+	case asmMatch2325 == "let":
+		_ = asmMatch2325
+		goto asmLabel_declare
+	case asmMatch2325 == "say":
+		_ = asmMatch2325
+		goto asmLabel_output
+	case asmMatch2325 == "if":
+		_ = asmMatch2325
+		goto asmLabel_condition
+	case asmMatch2325 == "while":
+		_ = asmMatch2325
+		goto asmLabel_loop
+	case asmMatch2325 == "repeat":
+		_ = asmMatch2325
+		goto asmLabel_times
+	case asmMatch2325 == "return":
+		_ = asmMatch2325
+		goto asmLabel_returnValue
 	}
 	asmMust(asmFile("get", &kind, t, "kind"))
 	{
@@ -1109,8 +948,8 @@ func asmInkParse(asmParam_tokens asmDocument) (asmRet asmDocument) {
 	var slots int
 	var outer int
 	var returns bool
-	var asmRepeat3585 int
-	var asmRepeat4181 int
+	var asmRepeat3416 int
+	var asmRepeat3852 int
 	s = asmDocument{root: map[string]any{}}
 	_ = s
 	t = asmDocument{root: map[string]any{}}
@@ -1165,8 +1004,8 @@ func asmInkParse(asmParam_tokens asmDocument) (asmRet asmDocument) {
 	}
 
 	asmMust(asmFile("countof", &count, asmParam_tokens))
-	asmRepeat3585 = count
-	for ; asmRepeat3585 > 0; asmRepeat3585-- {
+	asmRepeat3416 = count
+	for ; asmRepeat3416 > 0; asmRepeat3416-- {
 		asmMust(asmFile("get", &t, asmParam_tokens, i))
 		err = asmFile("get", &base, t, "base")
 		{
@@ -1176,97 +1015,11 @@ func asmInkParse(asmParam_tokens asmDocument) (asmRet asmDocument) {
 			}
 		}
 		asmMust(asmFile("get", &kind, t, "kind"))
-		{
-			var asmLeft, asmRight asmAtom = kind, asmAtom("say")
-			if asmLeft != asmRight {
-				goto asmLabel_asmMacro72_next
-			}
+		switch asmMatch3450 := kind; {
+		case asmMatch3450 == asmAtom("say"), asmMatch3450 == asmAtom("let"), asmMatch3450 == asmAtom("fn"), asmMatch3450 == asmAtom("return"), asmMatch3450 == asmAtom("if"), asmMatch3450 == asmAtom("else"), asmMatch3450 == asmAtom("while"), asmMatch3450 == asmAtom("repeat"), asmMatch3450 == asmAtom("true"), asmMatch3450 == asmAtom("false"):
+			_ = asmMatch3450
+			asmMust(asmFile("set", &t, asmInkGo0.Sprint(kind), "text"))
 		}
-		asmMust(asmFile("set", &t, "say", "text"))
-		goto asmLabel_original
-	asmLabel_asmMacro72_next:
-		{
-			var asmLeft, asmRight asmAtom = kind, asmAtom("let")
-			if asmLeft != asmRight {
-				goto asmLabel_asmMacro73_next
-			}
-		}
-		asmMust(asmFile("set", &t, "let", "text"))
-		goto asmLabel_original
-	asmLabel_asmMacro73_next:
-		{
-			var asmLeft, asmRight asmAtom = kind, asmAtom("fn")
-			if asmLeft != asmRight {
-				goto asmLabel_asmMacro74_next
-			}
-		}
-		asmMust(asmFile("set", &t, "fn", "text"))
-		goto asmLabel_original
-	asmLabel_asmMacro74_next:
-		{
-			var asmLeft, asmRight asmAtom = kind, asmAtom("return")
-			if asmLeft != asmRight {
-				goto asmLabel_asmMacro75_next
-			}
-		}
-		asmMust(asmFile("set", &t, "return", "text"))
-		goto asmLabel_original
-	asmLabel_asmMacro75_next:
-		{
-			var asmLeft, asmRight asmAtom = kind, asmAtom("if")
-			if asmLeft != asmRight {
-				goto asmLabel_asmMacro76_next
-			}
-		}
-		asmMust(asmFile("set", &t, "if", "text"))
-		goto asmLabel_original
-	asmLabel_asmMacro76_next:
-		{
-			var asmLeft, asmRight asmAtom = kind, asmAtom("else")
-			if asmLeft != asmRight {
-				goto asmLabel_asmMacro77_next
-			}
-		}
-		asmMust(asmFile("set", &t, "else", "text"))
-		goto asmLabel_original
-	asmLabel_asmMacro77_next:
-		{
-			var asmLeft, asmRight asmAtom = kind, asmAtom("while")
-			if asmLeft != asmRight {
-				goto asmLabel_asmMacro78_next
-			}
-		}
-		asmMust(asmFile("set", &t, "while", "text"))
-		goto asmLabel_original
-	asmLabel_asmMacro78_next:
-		{
-			var asmLeft, asmRight asmAtom = kind, asmAtom("repeat")
-			if asmLeft != asmRight {
-				goto asmLabel_asmMacro79_next
-			}
-		}
-		asmMust(asmFile("set", &t, "repeat", "text"))
-		goto asmLabel_original
-	asmLabel_asmMacro79_next:
-		{
-			var asmLeft, asmRight asmAtom = kind, asmAtom("true")
-			if asmLeft != asmRight {
-				goto asmLabel_asmMacro80_next
-			}
-		}
-		asmMust(asmFile("set", &t, "true", "text"))
-		goto asmLabel_original
-	asmLabel_asmMacro80_next:
-		{
-			var asmLeft, asmRight asmAtom = kind, asmAtom("false")
-			if asmLeft != asmRight {
-				goto asmLabel_asmMacro81_next
-			}
-		}
-		asmMust(asmFile("set", &t, "false", "text"))
-		goto asmLabel_original
-	asmLabel_asmMacro81_next:
-	asmLabel_original:
 		asmMust(asmFile("set", &t, base, "kind"))
 	asmLabel_normalized:
 		i += 1
@@ -1281,23 +1034,16 @@ asmLabel_signatures:
 		}
 	}
 	t = asmInkNext(s)
-	{
-		var asmLeft, asmRight string = word, "{"
-		if asmLeft == asmRight {
-			goto asmLabel_deeper
-		}
-	}
-	{
-		var asmLeft, asmRight string = word, "}"
-		if asmLeft == asmRight {
-			goto asmLabel_shallower
-		}
-	}
-	{
-		var asmLeft, asmRight string = word, "fn"
-		if asmLeft == asmRight {
-			goto asmLabel_signature
-		}
+	switch asmMatch3546 := word; {
+	case asmMatch3546 == "{":
+		_ = asmMatch3546
+		goto asmLabel_deeper
+	case asmMatch3546 == "}":
+		_ = asmMatch3546
+		goto asmLabel_shallower
+	case asmMatch3546 == "fn":
+		_ = asmMatch3546
+		goto asmLabel_signature
 	}
 	goto asmLabel_signatures
 asmLabel_deeper:
@@ -1345,11 +1091,10 @@ asmLabel_next:
 			goto asmLabel_finish
 		}
 	}
-	{
-		var asmLeft, asmRight string = word, "fn"
-		if asmLeft == asmRight {
-			goto asmLabel_function
-		}
+	switch asmMatch3716 := word; {
+	case asmMatch3716 == "fn":
+		_ = asmMatch3716
+		goto asmLabel_function
 	}
 	returns = asmInkStatement(s)
 	goto asmLabel_next
@@ -1375,8 +1120,8 @@ asmLabel_function:
 	asmMust(asmFile("countof", &count, f, "params"))
 	asmMust(asmFile("set", &skip, count, "params"))
 	index = 0
-	asmRepeat4181 = count
-	for ; asmRepeat4181 > 0; asmRepeat4181-- {
+	asmRepeat3852 = count
+	for ; asmRepeat3852 > 0; asmRepeat3852-- {
 		asmMust(asmFile("get", &param, f, "params", index))
 		asmMust(asmFile("get", &typ, param, "type"))
 		binding = asmInkBinding(s, param, typ)
@@ -1432,8 +1177,8 @@ func asmInkCheck(asmParam_s asmDocument) (asmRet asmDocument) {
 	var typ string
 	var name string
 	var level int
-	var asmRepeat4410 int
-	var asmRepeat4488 int
+	var asmRepeat4081 int
+	var asmRepeat4159 int
 	plan = asmDocument{root: map[string]any{}}
 	_ = plan
 	t = asmDocument{root: map[string]any{}}
@@ -1461,8 +1206,8 @@ func asmInkCheck(asmParam_s asmDocument) (asmRet asmDocument) {
 	level = 0
 	_ = level
 	asmMust(asmFile("countof", &count, asmParam_s, "checks"))
-	asmRepeat4410 = count
-	for ; asmRepeat4410 > 0; asmRepeat4410-- {
+	asmRepeat4081 = count
+	for ; asmRepeat4081 > 0; asmRepeat4081-- {
 		asmMust(asmFile("get", &t, asmParam_s, "checks", i, "token"))
 		asmMust(asmFile("get", &want, asmParam_s, "checks", i, "want"))
 		asmMust(asmFile("get", &got, asmParam_s, "checks", i, "got"))
@@ -1478,21 +1223,17 @@ func asmInkCheck(asmParam_s asmDocument) (asmRet asmDocument) {
 	}
 	asmMust(asmFile("countof", &count, asmParam_s, "code"))
 	i = 0
-	asmRepeat4488 = count
-	for ; asmRepeat4488 > 0; asmRepeat4488-- {
+	asmRepeat4159 = count
+	for ; asmRepeat4159 > 0; asmRepeat4159-- {
 		asmMust(asmFile("get", &ins, asmParam_s, "code", i))
 		asmMust(asmFile("get", &op, ins, "op"))
-		{
-			var asmLeft, asmRight string = op, "call"
-			if asmLeft == asmRight {
-				goto asmLabel_link
-			}
-		}
-		{
-			var asmLeft, asmRight string = op, "unary"
-			if asmLeft == asmRight {
-				goto asmLabel_unary
-			}
+		switch asmMatch4177 := op; {
+		case asmMatch4177 == "call":
+			_ = asmMatch4177
+			goto asmLabel_link
+		case asmMatch4177 == "unary":
+			_ = asmMatch4177
+			goto asmLabel_unary
 		}
 		level = asmInkPrecedence(op)
 		{
@@ -1560,19 +1301,14 @@ func asmInkCheck(asmParam_s asmDocument) (asmRet asmDocument) {
 		}
 		asmReject(ins, asmInkGo0.Sprintf("expected int, got %s", typ))
 	asmLabel_numeric:
-		{
-			var asmLeft, asmRight string = typ, "int"
-			if asmLeft == asmRight {
-				goto asmLabel_next
-			}
+		switch asmMatch4336 := typ; {
+		case asmMatch4336 == "int", asmMatch4336 == "float":
+			_ = asmMatch4336
+			goto asmLabel_next
+		default:
+			_ = asmMatch4336
+			asmReject(ins, asmInkGo0.Sprintf("invalid %s operator for %s", op, typ))
 		}
-		{
-			var asmLeft, asmRight string = typ, "float"
-			if asmLeft == asmRight {
-				goto asmLabel_next
-			}
-		}
-		asmReject(ins, asmInkGo0.Sprintf("invalid %s operator for %s", op, typ))
 	asmLabel_link:
 		asmMust(asmFile("get", &name, ins, "name"))
 		asmMust(asmFile("get", &f, asmParam_s, "functions", name))

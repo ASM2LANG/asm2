@@ -31,9 +31,12 @@ func asmInkLower(asmParam_code asmDocument, asmParam_start int, asmParam_limit i
 	var file string
 	var line int
 	var column int
-	var asmRepeat181 int
-	var asmRepeat254 int
-	var asmRepeat1903 int
+	var fields []string
+	var asm_asmMacro2_args string
+	var asmRepeat272 int
+	var registers []int
+	var args []string
+	var asm_asmMacro36_args string
 	out = asmInkGo0.Builder{}
 	_ = out
 	joins = asmDocument{root: map[string]any{}}
@@ -95,20 +98,26 @@ func asmInkLower(asmParam_code asmDocument, asmParam_start int, asmParam_limit i
 	goto asmLabel_variables
 asmLabel_function:
 	out.WriteString(asmInkGo1.Sprintf("fn inkF%d[int callDepth", asmParam_start))
-	asmRepeat181 = asmParam_params
-	for ; asmRepeat181 > 0; asmRepeat181-- {
-		out.WriteString(", ")
-		out.WriteString(asmInkGo1.Sprintf("InkReg v%d", index))
-		index += 1
+	fields = []string{}
+	for asmItem188 := range asmParam_params {
+		_ = asmItem188
+		fields = append(fields, asmInkGo1.Sprintf("InkReg v%d", asmItem188))
 	}
+	switch asmMatch204 := len(fields); {
+	case asmMatch204 > 0:
+		_ = asmMatch204
+		asm_asmMacro2_args = asmInkGo0.Join(fields, ", ")
+		_ = asm_asmMacro2_args
+		out.WriteString(", ")
+		out.WriteString(asm_asmMacro2_args)
+	}
+	index = asmParam_params
 	out.WriteString("] -> InkReg (")
 	out.WriteString("\n")
 asmLabel_variables:
-	out.WriteString("var scratch, 0;")
-	out.WriteString("\n")
 	count = asmParam_locals - asmParam_params
-	asmRepeat254 = count
-	for ; asmRepeat254 > 0; asmRepeat254-- {
+	asmRepeat272 = count
+	for ; asmRepeat272 > 0; asmRepeat272-- {
 		out.WriteString(asmInkGo1.Sprintf("var v%d, InkReg{};", index))
 		out.WriteString("\n")
 		index += 1
@@ -127,147 +136,94 @@ asmLabel_next:
 	err = asmFile("get", &depth, joins, key)
 	out.WriteString(asmInkGo1.Sprintf("L%d:", pc))
 	out.WriteString("\n")
-	{
-		var asmLeft, asmRight string = op, "jump"
-		if asmLeft == asmRight {
-			goto asmLabel_jump
-		}
-	}
-	{
-		var asmLeft, asmRight string = op, "zero"
-		if asmLeft == asmRight {
-			goto asmLabel_branch
-		}
-	}
-	{
-		var asmLeft, asmRight string = op, "end"
-		if asmLeft == asmRight {
-			goto asmLabel_finish
-		}
-	}
-	{
-		var asmLeft, asmRight string = op, "call"
-		if asmLeft == asmRight {
-			goto asmLabel_invoke
-		}
-	}
-	{
-		var asmLeft, asmRight string = op, "int"
-		if asmLeft == asmRight {
-			goto asmLabel_reserve
-		}
-	}
-	{
-		var asmLeft, asmRight string = op, "float"
-		if asmLeft == asmRight {
-			goto asmLabel_reserve
-		}
-	}
-	{
-		var asmLeft, asmRight string = op, "string"
-		if asmLeft == asmRight {
-			goto asmLabel_reserve
-		}
-	}
-	{
-		var asmLeft, asmRight string = op, "load"
-		if asmLeft == asmRight {
-			goto asmLabel_reserve
-		}
+	switch asmMatch377 := op; {
+	case asmMatch377 == "jump":
+		_ = asmMatch377
+		goto asmLabel_jump
+	case asmMatch377 == "zero":
+		_ = asmMatch377
+		goto asmLabel_branch
+	case asmMatch377 == "end":
+		_ = asmMatch377
+		goto asmLabel_finish
+	case asmMatch377 == "call":
+		_ = asmMatch377
+		goto asmLabel_invoke
+	case asmMatch377 == "int", asmMatch377 == "float", asmMatch377 == "string", asmMatch377 == "load":
+		_ = asmMatch377
+		goto asmLabel_reserve
 	}
 	depth -= 1
 	b = depth
-	{
-		var asmLeft, asmRight string = op, "ret"
-		if asmLeft == asmRight {
-			goto asmLabel_returnValue
-		}
-	}
-	{
-		var asmLeft, asmRight string = op, "store"
-		if asmLeft == asmRight {
-			goto asmLabel_store
-		}
-	}
-	{
-		var asmLeft, asmRight string = op, "drop"
-		if asmLeft == asmRight {
-			goto asmLabel_advance
-		}
+	switch asmMatch432 := op; {
+	case asmMatch432 == "ret":
+		_ = asmMatch432
+		goto asmLabel_returnValue
+	case asmMatch432 == "store":
+		_ = asmMatch432
+		goto asmLabel_store
+	case asmMatch432 == "drop":
+		_ = asmMatch432
+		goto asmLabel_advance
 	}
 	asmMust(asmFile("get", &typ, ins, "type"))
-	field = "i"
-	{
-		var asmLeft, asmRight string = typ, "float"
-		if asmLeft != asmRight {
-			goto asmLabel_stringType
-		}
+	switch asmMatch464 := typ; {
+	case asmMatch464 == "float":
+		_ = asmMatch464
+		field = "f"
+	case asmMatch464 == "string":
+		_ = asmMatch464
+		field = "s"
+	default:
+		_ = asmMatch464
+		field = "i"
 	}
-	field = "f"
-asmLabel_stringType:
-	{
-		var asmLeft, asmRight string = typ, "string"
-		if asmLeft != asmRight {
-			goto asmLabel_operation
-		}
-	}
-	field = "s"
-asmLabel_operation:
-	{
-		var asmLeft, asmRight string = op, "say"
-		if asmLeft == asmRight {
-			goto asmLabel_display
-		}
-	}
-	{
-		var asmLeft, asmRight string = op, "unary"
-		if asmLeft == asmRight {
-			goto asmLabel_unary
-		}
+	switch asmMatch495 := op; {
+	case asmMatch495 == "say":
+		_ = asmMatch495
+		goto asmLabel_display
+	case asmMatch495 == "unary":
+		_ = asmMatch495
+		goto asmLabel_unary
 	}
 	a = b - 1
-	{
-		var asmLeft, asmRight string = op, "%"
-		if asmLeft == asmRight {
-			goto asmLabel_division
-		}
-	}
-	{
-		var asmLeft, asmRight string = op, "/"
-		if asmLeft == asmRight {
-			goto asmLabel_division
-		}
-	}
-	mnemonic = ""
-	{
-		var asmLeft, asmRight string = op, "+"
-		if asmLeft != asmRight {
-			goto asmLabel_asmMacro21_next
-		}
-	}
-	mnemonic = "add"
-asmLabel_asmMacro21_next:
-	{
-		var asmLeft, asmRight string = op, "-"
-		if asmLeft != asmRight {
-			goto asmLabel_asmMacro22_next
-		}
-	}
-	mnemonic = "sub"
-asmLabel_asmMacro22_next:
-	{
-		var asmLeft, asmRight string = op, "*"
-		if asmLeft != asmRight {
-			goto asmLabel_asmMacro23_next
-		}
-	}
-	mnemonic = "mul"
-asmLabel_asmMacro23_next:
-	{
-		var asmLeft, asmRight string = mnemonic, ""
-		if asmLeft == asmRight {
-			goto asmLabel_compare
-		}
+	switch asmMatch520 := op; {
+	case asmMatch520 == "%", asmMatch520 == "/":
+		_ = asmMatch520
+		goto asmLabel_division
+	case asmMatch520 == "+":
+		_ = asmMatch520
+		mnemonic = "add"
+	case asmMatch520 == "-":
+		_ = asmMatch520
+		mnemonic = "sub"
+	case asmMatch520 == "*":
+		_ = asmMatch520
+		mnemonic = "mul"
+	case asmMatch520 == "==":
+		_ = asmMatch520
+		mnemonic = "je"
+		goto asmLabel_compare
+	case asmMatch520 == "!=":
+		_ = asmMatch520
+		mnemonic = "jne"
+		goto asmLabel_compare
+	case asmMatch520 == "<":
+		_ = asmMatch520
+		mnemonic = "jl"
+		goto asmLabel_compare
+	case asmMatch520 == "<=":
+		_ = asmMatch520
+		mnemonic = "jle"
+		goto asmLabel_compare
+	case asmMatch520 == ">":
+		_ = asmMatch520
+		mnemonic = "jg"
+		goto asmLabel_compare
+	case asmMatch520 == ">=":
+		_ = asmMatch520
+		mnemonic = "jge"
+		goto asmLabel_compare
 	}
 	out.WriteString(asmInkGo1.Sprintf("%s r%d.%s, r%d.%s;", mnemonic, a, field, b, field))
 	out.WriteString("\n")
@@ -293,72 +249,18 @@ asmLabel_guard:
 	out.WriteString("\n")
 	out.WriteString(asmInkGo1.Sprintf("safe%d:", pc))
 	out.WriteString("\n")
-	{
-		var asmLeft, asmRight string = op, "%"
-		if asmLeft == asmRight {
-			goto asmLabel_remainder
-		}
+	switch asmMatch810 := op; {
+	case asmMatch810 == "%":
+		_ = asmMatch810
+		out.WriteString(asmInkGo1.Sprintf("mod r%d.i, r%d.i;", a, b))
+		out.WriteString("\n")
+	case asmMatch810 == "/":
+		_ = asmMatch810
+		out.WriteString(asmInkGo1.Sprintf("div r%d.%s, r%d.%s;", a, field, b, field))
+		out.WriteString("\n")
 	}
-	out.WriteString(asmInkGo1.Sprintf("div r%d.%s, r%d.%s;", a, field, b, field))
-	out.WriteString("\n")
-	goto asmLabel_advance
-asmLabel_remainder:
-	out.WriteString(asmInkGo1.Sprintf("div scratch, r%d.i, r%d.i;", a, b))
-	out.WriteString("\n")
-	out.WriteString(asmInkGo1.Sprintf("mul scratch, r%d.i;", b))
-	out.WriteString("\n")
-	out.WriteString(asmInkGo1.Sprintf("sub r%d.i, scratch;", a))
-	out.WriteString("\n")
 	goto asmLabel_advance
 asmLabel_compare:
-	{
-		var asmLeft, asmRight string = op, "=="
-		if asmLeft != asmRight {
-			goto asmLabel_asmMacro32_next
-		}
-	}
-	mnemonic = "je"
-asmLabel_asmMacro32_next:
-	{
-		var asmLeft, asmRight string = op, "!="
-		if asmLeft != asmRight {
-			goto asmLabel_asmMacro33_next
-		}
-	}
-	mnemonic = "jne"
-asmLabel_asmMacro33_next:
-	{
-		var asmLeft, asmRight string = op, "<"
-		if asmLeft != asmRight {
-			goto asmLabel_asmMacro34_next
-		}
-	}
-	mnemonic = "jl"
-asmLabel_asmMacro34_next:
-	{
-		var asmLeft, asmRight string = op, "<="
-		if asmLeft != asmRight {
-			goto asmLabel_asmMacro35_next
-		}
-	}
-	mnemonic = "jle"
-asmLabel_asmMacro35_next:
-	{
-		var asmLeft, asmRight string = op, ">"
-		if asmLeft != asmRight {
-			goto asmLabel_asmMacro36_next
-		}
-	}
-	mnemonic = "jg"
-asmLabel_asmMacro36_next:
-	{
-		var asmLeft, asmRight string = op, ">="
-		if asmLeft != asmRight {
-			goto asmLabel_asmMacro37_next
-		}
-	}
-	mnemonic = "jge"
-asmLabel_asmMacro37_next:
 	out.WriteString(asmInkGo1.Sprintf("cmp r%d.%s, r%d.%s; %s yes%d;", a, field, b, field, mnemonic, pc))
 	out.WriteString("\n")
 	out.WriteString(asmInkGo1.Sprintf("mov r%d.i, 0; jmp after%d;", a, pc))
@@ -461,29 +363,19 @@ asmLabel_reserve:
 asmLabel_push:
 	a = depth
 	depth += 1
-	{
-		var asmLeft, asmRight string = op, "load"
-		if asmLeft == asmRight {
-			goto asmLabel_loadLocal
-		}
-	}
-	{
-		var asmLeft, asmRight string = op, "call"
-		if asmLeft == asmRight {
-			goto asmLabel_callFunction
-		}
-	}
-	{
-		var asmLeft, asmRight string = op, "string"
-		if asmLeft == asmRight {
-			goto asmLabel_literal
-		}
-	}
-	{
-		var asmLeft, asmRight string = op, "float"
-		if asmLeft == asmRight {
-			goto asmLabel_realNumber
-		}
+	switch asmMatch1497 := op; {
+	case asmMatch1497 == "load":
+		_ = asmMatch1497
+		goto asmLabel_loadLocal
+	case asmMatch1497 == "call":
+		_ = asmMatch1497
+		goto asmLabel_callFunction
+	case asmMatch1497 == "string":
+		_ = asmMatch1497
+		goto asmLabel_literal
+	case asmMatch1497 == "float":
+		_ = asmMatch1497
+		goto asmLabel_realNumber
 	}
 	out.WriteString(asmInkGo1.Sprintf("mov r%d.i, %d;", a, n))
 	out.WriteString("\n")
@@ -514,12 +406,23 @@ asmLabel_callFunction:
 	out.WriteString(asmInkGo1.Sprintf("enter%d: add callDepth, 1;", pc))
 	out.WriteString("\n")
 	out.WriteString(asmInkGo1.Sprintf("call r%d, inkF%d(callDepth", a, n))
-	index = a
-	asmRepeat1903 = argc
-	for ; asmRepeat1903 > 0; asmRepeat1903-- {
+	registers = []int{}
+	for asmItem1803 := range argc {
+		_ = asmItem1803
+		registers = append(registers, a+asmItem1803)
+	}
+	args = []string{}
+	for _, asmItem1816 := range registers {
+		_ = asmItem1816
+		args = append(args, asmInkGo1.Sprintf("r%d", asmItem1816))
+	}
+	switch asmMatch1832 := len(args); {
+	case asmMatch1832 > 0:
+		_ = asmMatch1832
+		asm_asmMacro36_args = asmInkGo0.Join(args, ", ")
+		_ = asm_asmMacro36_args
 		out.WriteString(", ")
-		out.WriteString(asmInkGo1.Sprintf("r%d", index))
-		index += 1
+		out.WriteString(asm_asmMacro36_args)
 	}
 	out.WriteString("); sub callDepth, 1;")
 	out.WriteString("\n")

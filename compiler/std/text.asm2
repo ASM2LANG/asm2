@@ -11,3 +11,51 @@ keyword normalize, [%dst, %s] (
     collect %%lower, %%part in %%parts -> strings.ToLower(%%part);
     var %dst, strings.Join(%%lower, " ");
 )
+
+keyword lower, [%dst, %s] (var %dst, strings.ToLower(%s);)
+keyword upper, [%dst, %s] (var %dst, strings.ToUpper(%s);)
+keyword hastext, [%dst, %s, %part] (var %dst, strings.Contains(%s, %part);)
+keyword startswith, [%dst, %s, %prefix] (var %dst, strings.HasPrefix(%s, %prefix);)
+keyword endswith, [%dst, %s, %suffix] (var %dst, strings.HasSuffix(%s, %suffix);)
+keyword stripprefix, [%dst, %s, %prefix] (var %dst, strings.TrimPrefix(%s, %prefix);)
+keyword stripsuffix, [%dst, %s, %suffix] (var %dst, strings.TrimSuffix(%s, %suffix);)
+keyword replaceall, [%dst, %s, %old, %new] (var %dst, strings.ReplaceAll(%s, %old, %new);)
+keyword counttext, [%dst, %s, %part] (var %dst, strings.Count(%s, %part);)
+keyword findtext, [%dst, %s, %part] (var %dst, strings.Index(%s, %part);)
+keyword splittext, [%dst, %s, %sep] (var %dst, strings.Split(%s, %sep);)
+keyword jointext, [%dst, %items, %sep] (var %dst, strings.Join(%items, %sep);)
+keyword repeattext, [%dst, %s, %n] (var %dst, strings.Repeat(%s, %n);)
+keyword quoted, [%dst, %s] (var %dst, strconv.Quote(%s);)
+keyword charcount, [%dst, %s] (var %dst, utf8.RuneCountInString(%s);)
+
+keyword lines, [%dst, %s] (
+    replaceall %%unix, %s, "\r\n", "\n";
+    replaceall %%text, %%unix, "\r", "\n";
+    splittext %dst, %%text, "\n";
+)
+
+keyword nonblank, [%dst, %s] (
+    lines %%rows, %s;
+    collect %dst, %%row in %%rows, cmp strings.TrimSpace(%%row), jne "";
+)
+
+keyword reversetext, [%dst, %s] (
+    splittext %%chars, %s, "";
+    slices.Reverse(%%chars);
+    jointext %dst, %%chars, "";
+)
+
+keyword padleft, [%dst, %s, %width] (
+    var %%value, %s;
+    var %%n, %width;
+    sub %%n, utf8.RuneCountInString(%%value);
+    var %dst, "";
+    match %%n (case jg 0 (mov %dst, strings.Repeat(" ", %%n);))
+    add %dst, %%value;
+)
+keyword padright, [%dst, %s, %width] (
+    var %dst, %s;
+    var %%n, %width;
+    sub %%n, utf8.RuneCountInString(%dst);
+    match %%n (case jg 0 (add %dst, strings.Repeat(" ", %%n);))
+)

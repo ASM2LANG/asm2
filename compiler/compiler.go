@@ -123,8 +123,8 @@ func (c *compiler) block(inFunction bool) {
 		switch op {
 		case "match":
 			c.matchBlock()
-		case "collect":
-			c.collect()
+		case "collect", "fold":
+			c.collect(op == "fold")
 		case "repeat":
 			c.repeatBlock()
 		case "reject":
@@ -496,6 +496,13 @@ func (c *compiler) primary() value {
 		return value{sign + t, "float64"}
 	}
 	if sign != "" {
+		if c.kind == scanner.Ident {
+			v := c.reference()
+			if v.typ != "int" && v.typ != "float64" && c.types.bounds[v.typ] == "" {
+				fail(p, "expected number after '-'")
+			}
+			return value{"(-" + v.code + ")", v.typ}
+		}
 		fail(p, "expected number after '-'")
 	}
 	switch c.kind {
@@ -507,6 +514,19 @@ func (c *compiler) primary() value {
 		}
 		return value{strconv.Quote(s), "string"}
 	case scanner.Ident:
+		if (t == "len" || t == "float") && c.cursor < len(c.tokens) && c.tokens[c.cursor].tok == "(" {
+			c.next()
+			c.expect("(")
+			arg := c.expr()
+			c.expect(")")
+			if t == "len" {
+				return value{"len(" + arg.code + ")", "int"}
+			}
+			if arg.typ != "int" && arg.typ != "float64" && c.types.bounds[arg.typ] == "" {
+				fail(p, "float expects a number")
+			}
+			return value{"float64(" + arg.code + ")", "float64"}
+		}
 		if t == "Document" {
 			c.files = true
 			c.next()
@@ -594,7 +614,7 @@ func (c *compiler) refOrMethod(n string, p scanner.Position) (value, string) {
 		switch {
 		case c.take("."):
 			field := c.ident()
-			if c.tok == "(" {
+			if c.tok == "(" && c.structs[typ][field] == "" {
 				return value{code, typ}, field
 			}
 			if c.structs[typ][field] == "" {

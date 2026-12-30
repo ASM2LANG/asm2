@@ -1,19 +1,22 @@
+import "std/text";
+
 // Lower the checked instruction list to native asm2 functions and branches.
 // A value register is reused at each expression depth. No instruction
 // dispatch or token data is needed by the resulting program.
-macro outputLine[text] (
-    call out.WriteString($text);
+keyword outputLine, [%text] (
+    call out.WriteString(%text);
     call out.WriteString("\n");
 )
-macro onOp[opcode,handler] (
-    cmp op, $opcode;
-    je $handler;
-)
-macro selectInstruction[symbol,mnemonic] (
-    cmp op, $symbol;
-    jne %%next;
-    mov mnemonic, $mnemonic;
-%%next:
+
+// Both parameter declarations and calls have a leading callDepth operand.
+keyword extraArgs, [%parts] (
+    match len(%parts) (
+        case jg 0 (
+            jointext %%args, %parts, ", ";
+            call out.WriteString(", ");
+            call out.WriteString(%%args);
+        )
+    )
 )
 
 fn inkLower[Document code, int start, int limit, int params, int locals] -> string (
@@ -26,21 +29,18 @@ fn inkLower[Document code, int start, int limit, int params, int locals] -> stri
     )
     cmp start, 0;
     jne function;
-    outputLine!("var callDepth, 0;");
+    outputLine "var callDepth, 0;";
     jmp variables;
 function:
     call out.WriteString(fmt.Sprintf("fn inkF%d[int callDepth",start));
-    repeat params (
-        call out.WriteString(", ");
-        call out.WriteString(fmt.Sprintf("InkReg v%d",index));
-        add index, 1;
-    )
-    outputLine!("] -> InkReg (");
+    collect fields, i in range(params) -> fmt.Sprintf("InkReg v%d",i);
+    extraArgs fields;
+    mov index, params;
+    outputLine "] -> InkReg (";
 variables:
-    outputLine!("var scratch, 0;");
     sub count, locals, params;
     repeat count (
-        outputLine!(fmt.Sprintf("var v%d, InkReg{};",index));
+        outputLine fmt.Sprintf("var v%d, InkReg{};",index);
         add index, 1;
     )
 next:
@@ -52,42 +52,45 @@ next:
     // Restore the incoming depth at the second arm of && and ||.
     mov key, strconv.Itoa(pc);
     try err, get depth, joins, key;
-    outputLine!(fmt.Sprintf("L%d:",pc));
-    onOp!("jump",jump);
-    onOp!("zero",branch);
-    onOp!("end",finish);
-    onOp!("call",invoke);
-    onOp!("int",reserve);
-    onOp!("float",reserve);
-    onOp!("string",reserve);
-    onOp!("load",reserve);
+    outputLine fmt.Sprintf("L%d:",pc);
+    match op (
+        case "jump" (jmp jump;)
+        case "zero" (jmp branch;)
+        case "end" (jmp finish;)
+        case "call" (jmp invoke;)
+        case "int", "float", "string", "load" (jmp reserve;)
+    )
     sub depth, 1;
     mov b, depth;
-    onOp!("ret",returnValue);
-    onOp!("store",store);
-    onOp!("drop",advance);
+    match op (
+        case "ret" (jmp returnValue;)
+        case "store" (jmp store;)
+        case "drop" (jmp advance;)
+    )
     get typ, ins, "type";
-    mov field, "i";
-    cmp typ, "float";
-    jne stringType;
-    mov field, "f";
-stringType:
-    cmp typ, "string";
-    jne operation;
-    mov field, "s";
-operation:
-    onOp!("say",display);
-    onOp!("unary",unary);
+    match typ (
+        case "float" (mov field, "f";)
+        case "string" (mov field, "s";)
+        case _ (mov field, "i";)
+    )
+    match op (
+        case "say" (jmp display;)
+        case "unary" (jmp unary;)
+    )
     sub a, b, 1;
-    onOp!("%",division);
-    onOp!("/",division);
-    mov mnemonic, "";
-    selectInstruction!("+","add");
-    selectInstruction!("-","sub");
-    selectInstruction!("*","mul");
-    cmp mnemonic, "";
-    je compare;
-    outputLine!(fmt.Sprintf("%s r%d.%s, r%d.%s;",mnemonic,a,field,b,field));
+    match op (
+        case "%", "/" (jmp division;)
+        case "+" (mov mnemonic, "add";)
+        case "-" (mov mnemonic, "sub";)
+        case "*" (mov mnemonic, "mul";)
+        case "==" (mov mnemonic, "je"; jmp compare;)
+        case "!=" (mov mnemonic, "jne"; jmp compare;)
+        case "<" (mov mnemonic, "jl"; jmp compare;)
+        case "<=" (mov mnemonic, "jle"; jmp compare;)
+        case ">" (mov mnemonic, "jg"; jmp compare;)
+        case ">=" (mov mnemonic, "jge"; jmp compare;)
+    )
+    outputLine fmt.Sprintf("%s r%d.%s, r%d.%s;",mnemonic,a,field,b,field);
     jmp advance;
 division:
     get file, ins, "file";
@@ -100,29 +103,19 @@ division:
     jne guard;
     mov key, "0.0";
 guard:
-    outputLine!(fmt.Sprintf("cmp r%d.%s, %s; jne safe%d;",b,field,key,pc));
-    outputLine!(fmt.Sprintf("fmt.Fprintln(os.Stderr, %s); os.Exit(1);",part));
-    outputLine!(fmt.Sprintf("safe%d:",pc));
-    cmp op, "%";
-    je remainder;
-    outputLine!(fmt.Sprintf("div r%d.%s, r%d.%s;",a,field,b,field));
-    jmp advance;
-remainder:
-    outputLine!(fmt.Sprintf("div scratch, r%d.i, r%d.i;",a,b));
-    outputLine!(fmt.Sprintf("mul scratch, r%d.i;",b));
-    outputLine!(fmt.Sprintf("sub r%d.i, scratch;",a));
+    outputLine fmt.Sprintf("cmp r%d.%s, %s; jne safe%d;",b,field,key,pc);
+    outputLine fmt.Sprintf("fmt.Fprintln(os.Stderr, %s); os.Exit(1);",part);
+    outputLine fmt.Sprintf("safe%d:",pc);
+    match op (
+        case "%" (outputLine fmt.Sprintf("mod r%d.i, r%d.i;",a,b);)
+        case "/" (outputLine fmt.Sprintf("div r%d.%s, r%d.%s;",a,field,b,field);)
+    )
     jmp advance;
 compare:
-    selectInstruction!("==","je");
-    selectInstruction!("!=","jne");
-    selectInstruction!("<","jl");
-    selectInstruction!("<=","jle");
-    selectInstruction!(">","jg");
-    selectInstruction!(">=","jge");
-    outputLine!(fmt.Sprintf("cmp r%d.%s, r%d.%s; %s yes%d;",a,field,b,field,mnemonic,pc));
-    outputLine!(fmt.Sprintf("mov r%d.i, 0; jmp after%d;",a,pc));
-    outputLine!(fmt.Sprintf("yes%d: mov r%d.i, 1;",pc,a));
-    outputLine!(fmt.Sprintf("after%d:",pc));
+    outputLine fmt.Sprintf("cmp r%d.%s, r%d.%s; %s yes%d;",a,field,b,field,mnemonic,pc);
+    outputLine fmt.Sprintf("mov r%d.i, 0; jmp after%d;",a,pc);
+    outputLine fmt.Sprintf("yes%d: mov r%d.i, 1;",pc,a);
+    outputLine fmt.Sprintf("after%d:",pc);
     jmp advance;
 unary:
     add depth, 1;
@@ -133,27 +126,27 @@ unary:
     jne negate;
     mov part, "-1.0";
 negate:
-    outputLine!(fmt.Sprintf("mul r%d.%s, %s;",b,field,part));
+    outputLine fmt.Sprintf("mul r%d.%s, %s;",b,field,part);
     jmp advance;
 invert:
-    outputLine!(fmt.Sprintf("sub r%d.i, 1, r%d.i;",b,b));
+    outputLine fmt.Sprintf("sub r%d.i, 1, r%d.i;",b,b);
     jmp advance;
 display:
     cmp typ, "bool";
     je boolean;
-    outputLine!(fmt.Sprintf("say r%d.%s;",b,field));
+    outputLine fmt.Sprintf("say r%d.%s;",b,field);
     jmp advance;
 boolean:
-    outputLine!(fmt.Sprintf("cmp r%d.i, 0; je false%d;",b,pc));
-    outputLine!(fmt.Sprintf("say TRUE; jmp after%d;",pc));
-    outputLine!(fmt.Sprintf("false%d: say FALSE;",pc));
-    outputLine!(fmt.Sprintf("after%d:",pc));
+    outputLine fmt.Sprintf("cmp r%d.i, 0; je false%d;",b,pc);
+    outputLine fmt.Sprintf("say TRUE; jmp after%d;",pc);
+    outputLine fmt.Sprintf("false%d: say FALSE;",pc);
+    outputLine fmt.Sprintf("after%d:",pc);
     jmp advance;
 returnValue:
-    outputLine!(fmt.Sprintf("push ret, r%d; ret;",b));
+    outputLine fmt.Sprintf("push ret, r%d; ret;",b);
     jmp advance;
 store:
-    outputLine!(fmt.Sprintf("mov v%d, r%d;",n,b));
+    outputLine fmt.Sprintf("mov v%d, r%d;",n,b);
     jmp advance;
 
 jump:
@@ -169,12 +162,12 @@ jump:
     jmp next;
 plain:
     set joins, depth, strconv.Itoa(n);
-    outputLine!(fmt.Sprintf("jmp L%d;",n));
+    outputLine fmt.Sprintf("jmp L%d;",n);
     jmp advance;
 branch:
     sub depth, 1;
     set joins, depth, strconv.Itoa(n);
-    outputLine!(fmt.Sprintf("cmp r%d.i, 0; je L%d;",depth,n));
+    outputLine fmt.Sprintf("cmp r%d.i, 0; je L%d;",depth,n);
     jmp advance;
 invoke:
     get argc, ins, "argc";
@@ -182,52 +175,51 @@ invoke:
 reserve:
     cmp depth, high;
     jl push;
-    outputLine!(fmt.Sprintf("var r%d, InkReg{};",depth));
+    outputLine fmt.Sprintf("var r%d, InkReg{};",depth);
     add high, 1;
 push:
     mov a, depth;
     add depth, 1;
-    onOp!("load",loadLocal);
-    onOp!("call",callFunction);
-    onOp!("string",literal);
-    onOp!("float",realNumber);
-    outputLine!(fmt.Sprintf("mov r%d.i, %d;",a,n));
+    match op (
+        case "load" (jmp loadLocal;)
+        case "call" (jmp callFunction;)
+        case "string" (jmp literal;)
+        case "float" (jmp realNumber;)
+    )
+    outputLine fmt.Sprintf("mov r%d.i, %d;",a,n);
     jmp advance;
 loadLocal:
-    outputLine!(fmt.Sprintf("mov r%d, v%d;",a,n));
+    outputLine fmt.Sprintf("mov r%d, v%d;",a,n);
     jmp advance;
 literal:
     get part, ins, "value";
-    outputLine!(fmt.Sprintf("mov r%d.s, %s;",a,strconv.Quote(part)));
+    outputLine fmt.Sprintf("mov r%d.s, %s;",a,strconv.Quote(part));
     jmp advance;
 realNumber:
     get decimal, ins, "value";
-    outputLine!(fmt.Sprintf("mov r%d.f, %.17e;",a,decimal));
+    outputLine fmt.Sprintf("mov r%d.f, %.17e;",a,decimal);
     jmp advance;
 callFunction:
     get file, ins, "file";
     get line, ins, "line";
     get column, ins, "column";
     mov part, fmt.Sprintf("%s:%d:%d: stack limit exceeded",file,line,column);
-    outputLine!(fmt.Sprintf("cmp callDepth, 1024; jl enter%d;",pc));
-    outputLine!(fmt.Sprintf("fmt.Fprintln(os.Stderr, %s); os.Exit(1);",strconv.Quote(part)));
-    outputLine!(fmt.Sprintf("enter%d: add callDepth, 1;",pc));
+    outputLine fmt.Sprintf("cmp callDepth, 1024; jl enter%d;",pc);
+    outputLine fmt.Sprintf("fmt.Fprintln(os.Stderr, %s); os.Exit(1);",strconv.Quote(part));
+    outputLine fmt.Sprintf("enter%d: add callDepth, 1;",pc);
     call out.WriteString(fmt.Sprintf("call r%d, inkF%d(callDepth",a,n));
-    mov index, a;
-    repeat argc (
-        call out.WriteString(", ");
-        call out.WriteString(fmt.Sprintf("r%d",index));
-        add index, 1;
-    )
-    outputLine!("); sub callDepth, 1;");
+    collect registers, i in range(argc) -> add a, i;
+    collect args, r in registers -> fmt.Sprintf("r%d",r);
+    extraArgs args;
+    outputLine "); sub callDepth, 1;";
 advance:
     add pc, 1;
     jmp next;
 finish:
     cmp start, 0;
     je done;
-    outputLine!(fmt.Sprintf("L%d:",limit));
-    outputLine!(")");
+    outputLine fmt.Sprintf("L%d:",limit);
+    outputLine ")";
 done:
     push ret, out.String();
 )

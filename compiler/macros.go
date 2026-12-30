@@ -25,7 +25,7 @@ func (p *project) define(c *compiler) {
 			fail(pos, "cannot redefine instruction %q", name)
 		}
 		switch name {
-		case "keyword", "macro", "defmacro", "import", "alias", "var", "const", "construction", "enum", "fn", "closure", "call", "call_from_go", "push", "ret", "jmp", "cmp", "je", "jne", "jl", "jle", "jg", "jge", "mov", "add", "sub", "mul", "div", "mod", "print", "say", "repeat", "collect", "match", "case", "reject", "embed", "token", "ifparse", "then_do", "parse", "try":
+		case "keyword", "macro", "defmacro", "import", "alias", "var", "const", "construction", "enum", "fn", "closure", "call", "call_from_go", "push", "ret", "jmp", "cmp", "je", "jne", "jl", "jle", "jg", "jge", "mov", "add", "sub", "mul", "div", "mod", "print", "say", "repeat", "collect", "fold", "match", "case", "reject", "embed", "token", "ifparse", "then_do", "parse", "try":
 			fail(pos, "cannot redefine instruction %q", name)
 		}
 		c.expect(",")

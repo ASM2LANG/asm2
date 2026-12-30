@@ -12,3 +12,87 @@ keyword unique, [%dst, %src] (
     sorted %%ordered, %src;
     var %dst, slices.Compact(%%ordered);
 )
+
+// Positions start at zero. range(n) is empty for n <= 0.
+keyword indices, [%dst, %count] (
+    collect %dst, %%i in range(%count);
+)
+
+keyword span, [%dst, %start, %stop] (
+    var %%start, %start;
+    var %%count, %stop;
+    sub %%count, %%start;
+    collect %dst, %%i in range(%%count) -> add %%start, %%i;
+)
+
+keyword length, [%dst, %src] (var %dst, len(%src);)
+keyword contains, [%dst, %src, %value] (var %dst, slices.Contains(%src, %value);)
+keyword indexof, [%dst, %src, %value] (var %dst, slices.Index(%src, %value);)
+
+keyword occurrences, [%dst, %src, %value] (
+    var %%needle, %value;
+    var %%items, %src;
+    fold %dst, %%i in range(len(%%items)), 0, cmp %%items[%%i], je %%needle -> add %dst, 1;
+)
+
+keyword reversed, [%dst, %src] (
+    copylist %dst, %src;
+    slices.Reverse(%dst);
+)
+
+keyword concat, [%dst, %left, %right] (var %dst, slices.Concat(%left, %right);)
+keyword sameitems, [%dst, %left, %right] (var %dst, slices.Equal(%left, %right);)
+keyword issorted, [%dst, %src] (var %dst, slices.IsSorted(%src);)
+
+keyword without, [%dst, %src, %value] (
+    var %%needle, %value;
+    collect %dst, %%x in %src, jne %%needle;
+)
+
+keyword take, [%dst, %src, %count] (
+    var %%items, %src;
+    var %%n, %count;
+    collect %dst, %%i in range(len(%%items)), jl %%n -> %%items[%%i];
+)
+
+keyword skip, [%dst, %src, %count] (
+    var %%items, %src;
+    var %%n, %count;
+    collect %dst, %%i in range(len(%%items)), jge %%n -> %%items[%%i];
+)
+
+keyword insertat, [%dst, %src, %index, %value] (
+    copylist %%items, %src;
+    var %dst, slices.Insert(%%items, %index, %value);
+)
+
+keyword removeat, [%dst, %src, %index] (
+    copylist %%items, %src;
+    var %%i, %index;
+    var %%end, %%i;
+    add %%end, 1;
+    var %dst, slices.Delete(%%items, %%i, %%end);
+)
+
+keyword appenditem, [%dst, %src, %value] (
+    copylist %%items, %src;
+    var %dst, slices.Insert(%%items, len(%%items), %value);
+)
+keyword prepend, [%dst, %src, %value] (insertat %dst, %src, 0, %value;)
+
+keyword firstof, [%dst, %src, %fallback] (
+    var %%items, %src;
+    var %dst, %fallback;
+    match len(%%items) (case jg 0 (mov %dst, %%items[0];))
+)
+keyword lastof, [%dst, %src, %fallback] (
+    var %%items, %src;
+    var %dst, %fallback;
+    var %%n, len(%%items);
+    match %%n (
+        case jg 0 (
+            sub %%n, 1;
+            mov %dst, %%items[%%n];
+        )
+    )
+)

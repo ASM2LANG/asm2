@@ -3,9 +3,15 @@ import "backend.asm2";
 alias system, "os";
 
 var path, "demo.ink";
-"""
-if len(system.Args) == 2 { path = system.Args[1] }
-""", run;
+skip args, system.Args, 1;
+match args (
+    case [] ()
+    case [_] (mov path, args[0];)
+    case _ (
+        fmt.Fprintln(system.Stderr, "usage: transpile [file.ink]");
+        system.Exit(2);
+    )
+)
 token say, "print";
 var source, "";
 var tokens, Document{};
