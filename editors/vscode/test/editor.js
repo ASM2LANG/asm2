@@ -25,7 +25,10 @@ exports.run = async function() {
     const defs = await query('Definition', pos);
     assert.equal(defs[0].range.start.line, 0);
     assert((await query('Hover', pos)).length);
-    assert((await query('CompletionItem', new vscode.Position(2,0))).items.some(item=>item.label==='closure'));
+    const completions = (await query('CompletionItem', new vscode.Position(2,0))).items;
+    for (const word of ['closure','tokenize','ifparse','then_do']) {
+        assert(completions.some(item=>item.label===word));
+    }
     const edit = new vscode.WorkspaceEdit();
     edit.replace(doc.uri, doc.lineAt(1).range, 'add total, 3;');
     await vscode.workspace.applyEdit(edit);

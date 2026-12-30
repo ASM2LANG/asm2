@@ -24,6 +24,7 @@ var fileOps = map[string]struct {
 	inputs []string
 	path   bool
 }{
+	"tokenize":  {"asmDocument", []string{"string"}, false},
 	"readfile":  {"string", []string{"string"}, false},
 	"writefile": {"", []string{"string", "string"}, false},
 	"load":      {"asmDocument", []string{"string"}, false},
@@ -79,6 +80,14 @@ func (c *compiler) fileOp(op string) {
 		check(v, t)
 		args = append(args, v.code)
 	}
+	if op == "tokenize" {
+		c.words = true
+		for c.take(",") {
+			v := c.expr()
+			check(v, "string")
+			args = append(args, v.code)
+		}
+	}
 	for spec.path && c.take(",") {
 		v := c.expr()
 		if v.typ != "string" && v.typ != "int" {
@@ -88,6 +97,9 @@ func (c *compiler) fileOp(op string) {
 	}
 	c.expect(";")
 	call := "asmFile(" + strings.Join(args, ",") + ")"
+	if op == "tokenize" {
+		call = "asmTokenize(" + strings.Join(args[1:], ",") + ")"
+	}
 	if catch != "" {
 		c.emit(catch + " = " + call)
 	} else {

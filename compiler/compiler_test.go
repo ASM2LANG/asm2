@@ -71,6 +71,11 @@ func TestPrograms(t *testing.T) {
 
 func runProgram(t *testing.T, n, src, want string) {
 	t.Helper()
+	runProgramInDir(t, n, src, want, "")
+}
+
+func runProgramInDir(t *testing.T, n, src, want, dir string) {
+	t.Helper()
 	out, err := compiler.Compile(n, src)
 	if err != nil {
 		t.Fatal(err)
@@ -79,7 +84,9 @@ func runProgram(t *testing.T, n, src, want string) {
 	if err := os.WriteFile(path, out, 0600); err != nil {
 		t.Fatal(err)
 	}
-	got, err := exec.Command("go", "run", path).CombinedOutput()
+	cmd := exec.Command("go", "run", path)
+	cmd.Dir = dir
+	got, err := cmd.CombinedOutput()
 	if err != nil || string(got) != want {
 		t.Fatalf("got %q, %v, want %q", got, err, want)
 	}

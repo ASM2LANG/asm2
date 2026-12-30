@@ -1,0 +1,67 @@
+// A complete interpreter. The parser owns its cursor and decides which
+// grammar rule to apply at the beginning of each statement.
+var (
+    source, ""; tokens, Document{}; bindings, Document{};
+    pos, 0; index, 0; line, 0; column, 0; spelling, "";
+    name, ""; message, ""; count, 0; err, nil;
+)
+readfile source, "demo.ink";
+tokenize tokens, source, "demo.ink", "->";
+
+macro capture[dest, offset] (
+    add index, pos, $offset;
+    get $dest, tokens, index, "value";
+)
+
+statement:
+    ifparse .eof, at, tokens, pos; then_do done;
+    ifparse "let", .word, "=", .string, ";", at, tokens, pos; then_do bind;
+    ifparse "say", .word, ";", at, tokens, pos; then_do lookup;
+    ifparse "say", .string, ";", at, tokens, pos; then_do literal;
+    ifparse "repeat", .integer, "->", .string, ";", at, tokens, pos; then_do many;
+    mov message, "expected let, say or repeat statement";
+    jmp problem;
+bind:
+    capture!(name, 1);
+    capture!(message, 3);
+    set bindings, message, name;
+    add pos, 5;
+    jmp statement;
+lookup:
+    capture!(name, 1);
+    try err, get message, bindings, name;
+    cmp err, nil;
+    je speak;
+    add pos, 1;
+    mov message, "undefined variable";
+    jmp problem;
+literal:
+    capture!(message, 1);
+speak:
+    print message;
+    add pos, 3;
+    jmp statement;
+many:
+    capture!(spelling, 1);
+    var [times, badCount], strconv.Atoi(spelling);
+    cmp badCount, nil;
+    jne invalid;
+    mov count, times;
+    capture!(message, 3);
+    add pos, 5;
+again:
+    cmp count, 0;
+    je statement;
+    print message;
+    sub count, 1;
+    jmp again;
+invalid:
+    add pos, 1;
+    mov message, "expected a decimal count";
+problem:
+    get line, tokens, pos, "line";
+    get column, tokens, pos, "column";
+    get spelling, tokens, pos, "text";
+    print fmt.Sprintf("demo.ink:%d:%d: %s near %q", line, column, message, spelling);
+    os.Exit(1);
+done:

@@ -208,6 +208,106 @@ nil on success. Failed reads leave the destination unchanged. Without
 `try`, errors go to stderr and the program exits with status 1. File access
 happens at runtime. The CLI runs from the entry file's directory.
 
+## Word parsing and writing a language
+
+Try the [Ink interpreter](examples/ink/main.asm2) with
+`go run . run examples/ink`. Edit [demo.ink](examples/ink/demo.ink) to change
+its input. Ink implements string variables, output and a repeat instruction.
+
+```text
+let greeting = "Hello from Ink!";
+say greeting;
+repeat 3 -> "tick";
+```
+
+### Search for a word
+
+```asm2
+var source, "let x = 42;";
+parse ifparse, "x", is, in, source; then_do, Token;
+print "No x found";
+jmp done;
+Token:
+    print "Found x";
+done:
+```
+
+The short form is `ifparse "x", in, source; then_do Token;`. Both forms
+jump to an ordinary asm2 label on success. On failure execution continues
+after `then_do`. The match is case-sensitive and covers a whole token.
+Searching for `"x"` skips `xylophone`, comments and the quoted string
+literal `"x"`. The existing `parse doc, text;` instruction reads AON.
+
+### Match a grammar rule
+
+Scan once and reuse the tokens to avoid scanning the input for every rule.
+
+```asm2
+var tokens, Document{};
+var pos, 0;
+var name, "";
+var number, "";
+var index, 0;
+tokenize tokens, "let score = 42;";
+
+ifparse "let", .word, "=", .integer, ";", at, tokens, pos; then_do bind;
+print "Expected a declaration";
+jmp done;
+bind:
+    add index, pos, 1;
+    get name, tokens, index, "text";
+    add index, pos, 3;
+    get number, tokens, index, "value";
+    print name, number;
+    add pos, 5;
+done:
+```
+
+- `in, tokens` searches anywhere for the first consecutive match. Add an
+  integer destination as in `in, tokens, found` to save its zero-based
+  start index. A miss leaves the destination unchanged.
+- `at, tokens, pos` tests only the given zero-based position. Negative
+  and past-end positions miss. The parser controls when to advance, so
+  different rules can try the same input without backtracking.
+- String patterns match original spellings. Atom patterns match kinds.
+  The scanner emits `.word`, `.integer`, `.float`, `.string`, `.symbol` and
+  a final `.eof`. The wildcard `.any` matches one non-EOF token.
+  `countof` includes the EOF token.
+- Define new kinds by reclassifying tokens. For example,
+  `set tokens, .keyword, pos, "kind";` lets a later rule match `.keyword`.
+
+### Tokenization and errors
+
+```asm2
+var tokens, Document{};
+var err, nil;
+try err, tokenize tokens, "value === 10", "demo.lang", "==", "===", "->";
+cmp err, nil;
+jne failed;
+var line, 0;
+get line, tokens, 1, "line";
+print line;
+jmp done;
+failed:
+    print err;
+done:
+```
+
+The filename is optional and identifies the input in diagnostics. Use
+`readfile` to read a file before tokenizing. Additional arguments define
+multi-character ASCII punctuation operators. The longest adjacent match
+wins. The scanner uses Go-style Unicode identifiers, numbers, double-quoted
+and backtick strings. It skips whitespace, `//` and `/* ... */` comments.
+Other punctuation forms individual tokens by default. A minus sign is a
+separate token before a number.
+
+Each token is a Document object with `kind` (Atom), `text` (raw spelling),
+`value` (decoded string or original spelling), one-based `line` and
+`column`, and zero-based byte `offset`. Numeric values stay strings until
+your interpreter converts them. Use `try err, tokenize ...` to recover
+from lexical errors without replacing the previous token list. An inline
+string search exits on lexical errors, like a bare `tokenize`.
+
 ## VS Code and the language server
 
 The [VS Code extension](editors/vscode) recognizes `.asm2` source and validates `.aon` data files.

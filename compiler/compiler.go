@@ -43,6 +43,7 @@ type compiler struct {
 	defPos     []scanner.Position
 	prints     bool
 	files      bool
+	words      bool
 }
 
 // Compile returns formatted Go source or the first source diagnostic.
@@ -99,7 +100,7 @@ func (c *compiler) block(inFunction bool) {
 			fail(c.start, "definitions must be at top level")
 		}
 		// A dot after cmp or print can introduce an atom.
-		implicit := op != "cmp" && op != "print"
+		implicit := op != "cmp" && op != "print" && op != "ifparse"
 		if kind == scanner.Ident && c.tok == "." && (implicit || c.goPackages.paths[op] != "") {
 			var code string
 			if c.symbols[op] != "" {
@@ -113,6 +114,17 @@ func (c *compiler) block(inFunction bool) {
 			continue
 		}
 		switch op {
+		case "ifparse":
+			c.ifParse()
+		case "then_do":
+			fail(c.start, "then_do must follow ifparse")
+		case "parse":
+			if c.symbols["ifparse"] == "" && c.take("ifparse") {
+				c.expect(",")
+				c.ifParse()
+			} else {
+				c.fileOp(op)
+			}
 		case "alias":
 			c.packageAlias()
 		case "fn":
@@ -590,6 +602,9 @@ func (c *compiler) generate() ([]byte, error) {
 	if c.files {
 		runtime += "; type asmDocument struct{ root any; _ [0]func() }; func asmFile(string,any,...any)error{return nil};func asmMust(error){}"
 	}
+	if c.words {
+		runtime += "; func asmTokenize(*asmDocument,string,...string)error{return nil};func asmMatches(any,bool,int,*int,...any)bool{return false}"
+	}
 	lines = append(lines, runtime, "func asmPrint(...any) {}")
 	stub := len(lines) - 1
 	positions := make([]scanner.Position, len(lines))
@@ -634,6 +649,9 @@ func (c *compiler) generate() ([]byte, error) {
 	lines[stub] = ""
 	if c.files {
 		_, lines[stub-1], _ = strings.Cut(aonSource, "package compiler")
+		if c.words {
+			lines[stub-1] = withWordRuntime(lines[stub-1])
+		}
 	}
 	if c.prints {
 		if printer == "" {

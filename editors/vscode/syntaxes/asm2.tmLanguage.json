@@ -18,8 +18,9 @@
   {"name":"constant.numeric.asm2","match":"(?<!\\w)-?(?:0[xX][0-9a-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|(?:[0-9][0-9_]*(?:\\.[0-9_]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9_]+)?)\\b"},
   {"name":"storage.type.asm2","match":"\\b(int|float|string|atom|bool|byte|rune|error|void|Integer|Float|String|Atom|Bool|Document)\\b"},
   {"name":"storage.modifier.asm2","match":"\\b(var|const|construction|enum|alias|import)\\b"},
-  {"name":"keyword.control.asm2","match":"\\b(jmp|je|jne|jl|jle|jg|jge|ret|call|call_from_go|push)\\b"},
-  {"name":"keyword.operator.asm2","match":"->|\\b(mov|add|sub|mul|div|cmp|print|try|readfile|writefile|load|save|parse|encode|split|get|set|countof|quasiquote|quote|unquote|splice|concat|equal|first|rest|repeat|if)\\b"},
+  {"name":"keyword.control.asm2","match":"\\b(jmp|je|jne|jl|jle|jg|jge|ret|call|call_from_go|push|ifparse|then_do)\\b"},
+  {"name":"keyword.operator.match.asm2","match":"\\b(is|in|at)\\b(?=\\s*,)"},
+  {"name":"keyword.operator.asm2","match":"->|\\b(mov|add|sub|mul|div|cmp|print|try|readfile|writefile|load|save|parse|tokenize|encode|split|get|set|countof|quasiquote|quote|unquote|splice|concat|equal|first|rest|repeat|if)\\b"},
   {"name":"entity.name.function.asm2","match":"[\\p{L}_]\\w*(?=\\s*\\(|(?<=\\w)\\[(?:[^;()]*)\\]\\s*\\()"},
   {"name":"entity.name.namespace.asm2","match":"[\\p{L}_]\\w*(?=\\.)"},
   {"name":"punctuation.separator.asm2","match":"[,;:]"}

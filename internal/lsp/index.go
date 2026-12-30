@@ -77,6 +77,11 @@ func tokens(text string) []token {
 }
 
 var help = map[string]string{
+	"tokenize":     "tokenize tokens, source, filename, operator, ...;   Scan into a Document. Filename and operators are optional.",
+	"ifparse":      "ifparse pattern, at, tokens, index; then_do label;   Use in to search anywhere.",
+	"then_do":      "then_do label;   Jump on a matching ifparse pattern.",
+	"at":           "ifparse .word, at, tokens, index; then_do label;   Match at a zero-based index.",
+	"in":           "ifparse .word, in, tokens, found; then_do label;   Optionally store the first matching index.",
 	"defmacro":     "defmacro name[params] (quasiquote ... (unquote param) ...)",
 	"Document":     "var doc, Document{};   An AON value, initially an empty object.",
 	"try":          "try err, load doc, path;   Store file instruction errors in var err, nil;",
@@ -84,7 +89,7 @@ var help = map[string]string{
 	"writefile":    "writefile path, text;",
 	"load":         "load doc, path;   Read and parse AON.",
 	"save":         "save path, doc;   Write AON.",
-	"parse":        "parse doc, text;",
+	"parse":        "parse doc, text;   or   parse ifparse, pattern, is, in, source; then_do label;",
 	"encode":       "encode text, doc;",
 	"split":        "split doc, text, separator;",
 	"get":          "get dest, doc, key, index, ...;",
