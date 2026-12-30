@@ -16,7 +16,8 @@ import (
 
 type goImports struct {
 	loader  types.Importer
-	paths   map[string]string // asm2 package name to import path
+	known   map[string]types.Type // Go types available for method lookup
+	paths   map[string]string     // asm2 package name to import path
 	aliases map[string]string
 	lines   []string
 }
@@ -68,9 +69,16 @@ func (g *goImports) alias(path string) string {
 }
 
 func (c *compiler) goValue(path, n string) value {
-	if c.tok != "(" {
+	if c.tok != "(" && c.tok != "[" {
 		obj := c.goObject(path, n)
 		switch obj.(type) {
+		case *types.TypeName:
+			if _, ok := obj.Type().Underlying().(*types.Struct); !ok || !obj.Exported() {
+				fail(c.start, "expected an exported Go struct, got %s.%s", path, n)
+			}
+			c.expect("{")
+			c.expect("}")
+			return c.goResult(c.goPackages.alias(path)+"."+n+"{}", obj.Type())
 		case *types.Const, *types.Var:
 			if !obj.Exported() {
 				fail(c.start, "unexported Go value %s.%s", path, n)
@@ -80,12 +88,12 @@ func (c *compiler) goValue(path, n string) value {
 			fail(c.start, "expected a Go value or call for %s.%s", path, n)
 		}
 	}
-	code, sig := c.goInvocation(path, n)
+	return c.singleResult(c.goInvocation(path, n))
+}
+
+func (c *compiler) singleResult(code string, sig *types.Signature) value {
 	if sig.Results().Len() != 1 {
 		fail(c.start, "Go initializer requires exactly one result")
-	}
-	if sig.TypeParams().Len() > 0 {
-		fail(c.start, "generic Go initializers are unsupported")
 	}
 	return c.goResult(code, sig.Results().At(0).Type())
 }
@@ -99,8 +107,21 @@ func (c *compiler) goResult(code string, t types.Type) value {
 			return value{"float64(" + code + ")", "float64"}
 		}
 	}
-	typ := types.TypeString(t, func(pkg *types.Package) string { return c.goPackages.alias(pkg.Path()) })
-	return value{code, typ}
+	return value{code, c.goTypeName(t)}
+}
+
+func (c *compiler) goTypeName(t types.Type) string {
+	typ := types.TypeString(t, func(pkg *types.Package) string {
+		if pkg.Path() == "main" {
+			return ""
+		}
+		return c.goPackages.alias(pkg.Path())
+	})
+	if c.goPackages.known == nil {
+		c.goPackages.known = map[string]types.Type{}
+	}
+	c.goPackages.known[typ] = t
+	return typ
 }
 
 func (c *compiler) packageAlias() {
@@ -133,7 +154,7 @@ func (c *compiler) packagePath() string {
 }
 
 func (c *compiler) goObject(path, n string) types.Object {
-	g := &c.goPackages
+	g := c.goPackages
 	if g.loader == nil {
 		g.loader = importer.ForCompiler(token.NewFileSet(), "gc", exportData)
 		g.aliases = map[string]string{}
@@ -146,13 +167,57 @@ func (c *compiler) goObject(path, n string) types.Object {
 }
 
 func (c *compiler) goInvocation(path, n string) (string, *types.Signature) {
+	if c.tok == "." {
+		receiver := c.goValue(path, n)
+		c.expect(".")
+		return c.method(receiver, c.ident())
+	}
+	var explicit []string
+	if c.take("[") {
+		for {
+			explicit = append(explicit, c.fieldType())
+			if c.take("]") {
+				break
+			}
+			c.expect(",")
+		}
+	}
 	args := c.arguments()
 	fn, ok := c.goObject(path, n).(*types.Func)
 	if !ok || !fn.Exported() {
 		fail(c.start, "unknown exported Go function %s.%s", path, n)
 	}
-	alias := c.goPackages.alias(path)
-	sig := fn.Signature()
+	target := c.goPackages.alias(path) + "." + n
+	if len(explicit) > 0 {
+		count := fn.Signature().TypeParams().Len()
+		if count == 0 {
+			fail(c.start, "%s.%s is not generic", path, n)
+		}
+		if len(explicit) > count {
+			fail(c.start, "%s.%s accepts at most %d type arguments", path, n, count)
+		}
+		target += "[" + strings.Join(explicit, ",") + "]"
+	}
+	return c.invoke(target, fn.Signature(), args)
+}
+
+func (c *compiler) method(receiver value, member string) (string, *types.Signature) {
+	t := c.goPackages.known[receiver.typ]
+	if t == nil && receiver.typ == "error" {
+		t = types.Universe.Lookup("error").Type()
+	}
+	if t == nil {
+		fail(c.start, "unknown receiver type %s for method %s", receiver.typ, member)
+	}
+	obj, _, _ := types.LookupFieldOrMethod(t, true, nil, member)
+	fn, ok := obj.(*types.Func)
+	if !ok || !fn.Exported() {
+		fail(c.start, "unknown exported method %s on %s", member, receiver.typ)
+	}
+	return c.invoke(receiver.code+"."+member, fn.Signature(), c.arguments())
+}
+
+func (c *compiler) invoke(target string, sig *types.Signature, args []value) (string, *types.Signature) {
 	var codes []string
 	for i, arg := range args {
 		code := arg.code
@@ -163,13 +228,31 @@ func (c *compiler) goInvocation(path, n string) (string, *types.Signature) {
 		} else if i < params.Len() {
 			t = params.At(i).Type()
 		}
+		if strings.HasPrefix(arg.typ, "[") && !strings.HasPrefix(arg.typ, "[]") && acceptsSlice(t) {
+			// Slice an addressable array in place. A literal needs a slice literal instead.
+			end := strings.IndexByte(arg.typ, ']') + 1
+			if strings.HasPrefix(code, arg.typ+"{") {
+				code = "[]" + code[end:]
+			} else {
+				code += "[:]"
+			}
+			args[i].typ = "[]" + arg.typ[end:]
+		}
 		// Libraries such as raylib take fixed-width numbers for dimensions.
 		if b, ok := t.(*types.Basic); ok && ((arg.typ == "int" && b.Info()&types.IsInteger != 0 && b.Kind() != types.Int) || (arg.typ == "float64" && b.Kind() == types.Float32)) {
 			code = b.Name() + "(" + code + ")"
+			args[i].typ = b.Name()
 		}
 		codes = append(codes, code)
 	}
-	return alias + "." + n + "(" + strings.Join(codes, ",") + ")", sig
+	if sig.TypeParams().Len() > 0 {
+		sig = c.infer(target, args)
+	}
+	code := target + "(" + strings.Join(codes, ",") + ")"
+	if c.take(".") {
+		return c.method(c.singleResult(code, sig), c.ident())
+	}
+	return code, sig
 }
 
 // Bind a Go result tuple with a single call. Keep temporary result variables
@@ -191,11 +274,18 @@ func (c *compiler) goResults() {
 		c.expect(",")
 	}
 	c.expect(",")
-	code, sig := c.goInvocation(c.goTarget())
-	c.expect(";")
-	if sig.TypeParams().Len() != 0 {
-		fail(c.start, "generic Go initializers are unsupported")
+	var code string
+	var sig *types.Signature
+	if c.symbols[c.tok] != "" {
+		receiver, member := c.refOrMethod(c.ident(), c.start)
+		if member == "" {
+			fail(c.start, "expected a method call")
+		}
+		code, sig = c.method(receiver, member)
+	} else {
+		code, sig = c.goInvocation(c.goTarget())
 	}
+	c.expect(";")
 	if sig.Results().Len() != len(names) {
 		fail(c.start, "Go call returns %d results, got %d destinations", sig.Results().Len(), len(names))
 	}

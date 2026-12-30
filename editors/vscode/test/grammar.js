@@ -1,0 +1,24 @@
+const fs = require('node:fs');
+const assert = require('node:assert/strict');
+const tm = require('vscode-textmate');
+const onig = require('vscode-oniguruma');
+(async () => {
+  await onig.loadWASM(fs.readFileSync(require.resolve('vscode-oniguruma/release/onig.wasm')));
+  const registry = new tm.Registry({
+    onigLib: Promise.resolve(onig),
+    loadGrammar: async () => require('../syntaxes/asm2.tmLanguage.json')
+  });
+  const grammar = await registry.loadGrammar('source.asm2');
+  for (const [line, word, scope] of [
+    ['closure addOne[int x] (', 'addOne', 'entity.name.function'],
+    ['done:', 'done', 'entity.name.label'],
+    ['var x, slices.Max[[]int](nums);', 'Max', 'entity.name.function'],
+    ['print .ready;', '.ready', 'constant.language.atom'],
+    ['cmp x, 0xFF;', '0xFF', 'constant.numeric'],
+    ['call f(@bump);', '@bump', 'variable.function.callback'],
+    ['print "ok"; — note', '— note', 'comment.line']
+  ]) {
+    const {tokens} = grammar.tokenizeLine(line, tm.INITIAL);
+    assert(tokens.some(t=>line.slice(t.startIndex,t.endIndex)===word && t.scopes.at(-1).startsWith(scope)), line);
+  }
+})().catch(e=>{console.error(e);process.exitCode=1});

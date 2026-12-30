@@ -1,0 +1,64 @@
+{
+  "name": "asm2-language",
+  "displayName": "asm2 Language",
+  "description": "asm2 syntax highlighting, diagnostics, completions, hover and navigation.",
+  "version": "0.1.0",
+  "publisher": "asm2",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "main": "./extension.js",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    }
+  },
+  "contributes": {
+    "languages": [
+      {
+        "id": "asm2",
+        "aliases": [
+          "asm2",
+          "ASM2"
+        ],
+        "extensions": [
+          ".asm2"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "asm2",
+        "scopeName": "source.asm2",
+        "path": "./syntaxes/asm2.tmLanguage.json"
+      }
+    ],
+    "configuration": {
+      "title": "asm2",
+      "properties": {
+        "asm2.serverPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Absolute path to a custom asm2 executable. Leave blank to use the bundled server."
+        }
+      }
+    }
+  },
+  "dependencies": {
+    "vscode-languageclient": "9.0.1"
+  },
+  "devDependencies": {
+    "@vscode/vsce": "3.6.2",
+    "vscode-textmate": "9.2.0",
+    "vscode-oniguruma": "2.0.1"
+  },
+  "scripts": {
+    "test": "node test/grammar.js",
+    "package": "node package-extension.js"
+  }
+}

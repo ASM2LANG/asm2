@@ -1,0 +1,23 @@
+// Both calls share the same tally. The callback reads the current threshold.
+var threshold, 10;
+var tally, 0;
+
+closure above[int x] -> bool (
+    add tally, 1;
+    push ret, FALSE;
+    cmp x, threshold;
+    jle done;
+    push ret, TRUE;
+done:
+)
+
+var scores, [4, 12, 21];
+var first, slices.IndexFunc[[]int, int](scores, @above);
+print first, tally;
+mov threshold, 20;
+call first, slices.IndexFunc[[]int](scores, @above);
+print first, tally;
+
+var passed, FALSE;
+call passed, above(25);
+print passed, tally;

@@ -1,0 +1,279 @@
+package lsp
+
+import (
+	"slices"
+	"strings"
+	"text/scanner"
+	"unicode/utf16"
+)
+
+type position struct {
+	Line      int `json:"line"`
+	Character int `json:"character"`
+}
+type span struct {
+	Start position `json:"start"`
+	End   position `json:"end"`
+}
+type token struct {
+	span
+	text  string
+	ident bool
+}
+
+func fromColumn(lines []string, line, col int) position {
+	i := max(0, min(line-1, len(lines)-1))
+	n := 0
+	for _, r := range lines[i] {
+		if col <= 1 {
+			break
+		}
+		n += utf16.RuneLen(r)
+		col--
+	}
+	return position{i, n}
+}
+
+// Keep indexing incomplete programs even when the compiler stops at a typo.
+func tokens(text string) []token {
+	// Advance through the source once, including skipped comments. Scanner
+	// offsets are bytes, while LSP character positions count UTF-16 units.
+	offset := 0
+	pos := position{}
+	advance := func(end int) position {
+		for _, r := range text[offset:end] {
+			if r == '\n' {
+				pos.Line++
+				pos.Character = 0
+			} else {
+				pos.Character += utf16.RuneLen(r)
+			}
+		}
+		offset = end
+		return pos
+	}
+	var ts []token
+	var scan scanner.Scanner
+	scan.Init(strings.NewReader(text))
+	scan.Error = func(*scanner.Scanner, string) {}
+	for k := scan.Scan(); k != scanner.EOF; k = scan.Scan() {
+		s := scan.TokenText()
+		if s == "—" || s == "-" && len(ts) > 0 && ts[len(ts)-1].text == ";" && scan.Peek() == ' ' {
+			for r := scan.Next(); r != '\n' && r != scanner.EOF; r = scan.Next() {
+			}
+			continue
+		}
+		if s == "“" {
+			for r := scan.Next(); r != '”' && r != '\n' && r != scanner.EOF; r = scan.Next() {
+			}
+		}
+		start := advance(scan.Offset)
+		ts = append(ts, token{span{start, advance(scan.Pos().Offset)}, s, k == scanner.Ident})
+	}
+	return ts
+}
+
+var help = map[string]string{
+	"fn":           "fn name[type param] -> type ( ... )",
+	"closure":      "closure name[type param] -> type ( ... )  •  Capture enclosing bindings by reference.",
+	"alias":        "alias local, \"package\";",
+	"var":          "var name, value;   or   var [value, err], pkg.Func();",
+	"const":        "const name, value;",
+	"construction": "construction Name ( field, Type; )",
+	"enum":         "enum Name ( Member; )",
+	"mov":          "mov dest, value;",
+	"add":          "add dest, left, right;   or   add dest, value;",
+	"sub":          "sub dest, left, right;   or   sub dest, value;",
+	"mul":          "mul dest, left, right;   or   mul dest, value;",
+	"div":          "div dest, left, right;   or   div dest, value;",
+	"print":        "print value, ...;",
+	"cmp":          "cmp left, right;   Follow with conditional jumps.",
+	"jmp":          "jmp label;", "je": "je label;   Equal", "jne": "jne label;   Unequal",
+	"jl": "jl label;   Less", "jle": "jle label;   Less or equal", "jg": "jg label;   Greater", "jge": "jge label;   Greater or equal",
+	"call":         "call dest, name(args);   or   call name(args);",
+	"call_from_go": "call_from_go \"package\".Function(args);",
+	"push":         "push ret, value;   Set the return register.",
+	"ret":          "ret;   Return now.",
+	"TRUE":         "Boolean true", "FALSE": "Boolean false",
+}
+
+type symbol struct {
+	token
+	kind   int
+	detail string
+	scope  int
+}
+type block struct {
+	parent, depth int
+	isolated      bool
+}
+
+func index(ts []token) ([]symbol, []int, []block) {
+	var syms []symbol
+	scopes := make([]int, len(ts))
+	blocks := []block{{parent: -1}}
+	at := func(i int) string {
+		if i < 0 || i >= len(ts) {
+			return ""
+		}
+		return ts[i].text
+	}
+	depth, current, group := 0, 0, -1
+	pending := map[int]int{}
+	add := func(i, kind int, detail string, scope int) {
+		if i < len(ts) && ts[i].ident {
+			syms = append(syms, symbol{ts[i], kind, detail, scope})
+		}
+	}
+	for i, t := range ts {
+		scopes[i] = current
+		if child, ok := pending[i]; ok {
+			current = child
+		}
+		switch t.text {
+		case "fn", "closure":
+			if at(i+2) != "[" {
+				continue
+			}
+			child := len(blocks)
+			parent := current
+			if t.text == "fn" {
+				parent = 0
+			}
+			blocks = append(blocks, block{parent, depth + 1, t.text == "fn"})
+			j := i + 3
+			brackets := 1
+			for ; j < len(ts) && brackets > 0; j++ {
+				if at(j) == "[" {
+					brackets++
+				}
+				if at(j) == "]" {
+					brackets--
+				}
+				if brackets == 1 && ts[j].ident && (at(j+1) == "," || at(j+1) == "]") {
+					add(j, 13, "parameter "+at(j), child)
+				}
+			}
+			for j < len(ts) && at(j) != "(" && at(j) != ";" {
+				j++
+			}
+			if at(j) == "(" {
+				pending[j] = child
+			}
+			var words []string
+			for _, x := range ts[i:j] {
+				words = append(words, x.text)
+			}
+			add(i+1, 12, strings.Join(words, " "), current)
+		case "alias", "enum", "construction":
+			add(i+1, map[string]int{"alias": 2, "enum": 10, "construction": 23}[t.text], t.text+" "+at(i+1), current)
+		case "var", "const":
+			kind := 13
+			if t.text == "const" {
+				kind = 14
+			}
+			switch at(i + 1) {
+			case "(":
+				group = depth + 1
+			case "[":
+				for j := i + 2; j < len(ts) && at(j) != "]"; j++ {
+					add(j, kind, t.text+" "+at(j), current)
+				}
+			default:
+				add(i+1, kind, t.text+" "+at(i+1), current)
+			}
+		case "(":
+			depth++
+		case ")":
+			if depth == group {
+				group = -1
+			}
+			if current != 0 && depth == blocks[current].depth {
+				current = blocks[current].parent
+			}
+			depth--
+		default:
+			if t.ident && at(i+1) == ":" && (i == 0 || at(i-1) == ";" || at(i-1) == "(" || at(i-1) == ")" || at(i-1) == ":") {
+				add(i, 20, "label "+t.text, current)
+			}
+			if depth == group && (at(i-1) == "(" || at(i-1) == ";") && at(i+1) == "," {
+				add(i, 13, "binding "+t.text, current)
+			}
+		}
+	}
+	return syms, scopes, blocks
+}
+
+func inspect(uri, text, method string, p position) any {
+	ts := tokens(text)
+	syms, scopes, blocks := index(ts)
+	scope := 0
+	word := ""
+	for i, t := range ts {
+		if t.Start.Line > p.Line || t.Start.Line == p.Line && t.Start.Character > p.Character {
+			break
+		}
+		scope = scopes[i]
+		if t.Start.Line == p.Line && t.End.Character >= p.Character && t.ident {
+			word = t.text
+		}
+	}
+	location := func(s symbol) object { return object{"uri": uri, "range": s.span} }
+	results := []object{}
+	if method == "textDocument/documentSymbol" {
+		for _, s := range syms {
+			results = append(results, object{"name": s.text, "kind": s.kind, "location": location(s)})
+		}
+		return results
+	}
+	visible := map[string]symbol{}
+	isolated := false
+	for level := scope; level >= 0; level = blocks[level].parent {
+		for _, s := range syms {
+			if s.kind == 20 && level != scope {
+				continue
+			}
+			if isolated && (s.kind == 13 || s.kind == 14 || strings.HasPrefix(s.detail, "closure ")) {
+				continue
+			}
+			if s.scope != level {
+				continue
+			}
+			if _, ok := visible[s.text]; !ok {
+				visible[s.text] = s
+			}
+		}
+		isolated = isolated || blocks[level].isolated
+	}
+	switch method {
+	case "textDocument/definition":
+		if s, ok := visible[word]; ok {
+			return location(s)
+		}
+	case "textDocument/hover":
+		detail := help[word]
+		if s, ok := visible[word]; ok {
+			detail = s.detail
+		}
+		if detail != "" {
+			return object{"contents": object{"kind": "plaintext", "value": detail}}
+		}
+	case "textDocument/completion":
+		for w, d := range help {
+			results = append(results, object{"label": w, "kind": 14, "detail": d})
+		}
+		for _, w := range strings.Fields("int string bool float atom byte rune error void Integer String Bool Float Atom") {
+			results = append(results, object{"label": w, "kind": 7})
+		}
+		for _, s := range visible {
+			kind := 6
+			if s.kind == 12 {
+				kind = 3
+			}
+			results = append(results, object{"label": s.text, "kind": kind, "detail": s.detail})
+		}
+		slices.SortFunc(results, func(a, b object) int { return strings.Compare(a["label"].(string), b["label"].(string)) })
+		return results
+	}
+	return nil
+}

@@ -2,6 +2,7 @@ package compiler
 
 import (
 	"fmt"
+	"go/token"
 	"os/exec"
 	"path"
 	"slices"
@@ -52,7 +53,7 @@ func (c *compiler) goMember(root string) (string, string) {
 		return alias, member
 	}
 	parts := []string{root}
-	for c.take(".") {
+	for !token.IsExported(member) && c.take(".") {
 		parts = append(parts, member)
 		member = c.ident()
 	}

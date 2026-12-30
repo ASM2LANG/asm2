@@ -33,10 +33,12 @@ type compiler struct {
 	*scope
 	functions  map[string]signature
 	calls      []callSite
-	goPackages goImports
+	goPackages *goImports
 	enums      map[string]map[string]string
 	structs    map[string]map[string]string
 	defs       []string
+	typeDefs   []string
+	source     string
 	defPos     []scanner.Position
 	prints     bool
 }
@@ -52,7 +54,11 @@ func Compile(filename, source string) (out []byte, err error) {
 			}
 		}
 	}()
-	c := &compiler{scope: newScope(), functions: map[string]signature{}, enums: map[string]map[string]string{}, structs: map[string]map[string]string{}}
+	c := &compiler{
+		scope: newScope(), functions: map[string]signature{}, goPackages: &goImports{},
+		enums: map[string]map[string]string{}, structs: map[string]map[string]string{},
+	}
+	c.source = source
 	c.s.Init(strings.NewReader(source))
 	c.s.Filename = filename
 	c.s.Mode = scanner.GoTokens &^ scanner.ScanChars
@@ -80,9 +86,15 @@ func (c *compiler) block(inFunction bool) {
 			fail(c.start, "definitions must be at top level")
 		}
 		// A dot after cmp or print can introduce an atom.
-		implicit := op != "cmp" && op != "print" && c.symbols[op] == ""
+		implicit := op != "cmp" && op != "print"
 		if kind == scanner.Ident && c.tok == "." && (implicit || c.goPackages.paths[op] != "") {
-			code, _ := c.goInvocation(c.goMember(op))
+			var code string
+			if c.symbols[op] != "" {
+				c.expect(".")
+				code, _ = c.method(c.baseRef(op, c.start), c.ident())
+			} else {
+				code, _ = c.goInvocation(c.goMember(op))
+			}
 			c.expect(";")
 			c.emit(code)
 			continue
@@ -91,7 +103,9 @@ func (c *compiler) block(inFunction bool) {
 		case "alias":
 			c.packageAlias()
 		case "fn":
-			c.function()
+			c.function(false)
+		case "closure":
+			c.function(true)
 		case "call":
 			c.call()
 		case "call_from_go":
@@ -103,6 +117,9 @@ func (c *compiler) block(inFunction bool) {
 			c.expect("ret")
 			c.expect(",")
 			v := c.expr()
+			if v.typ == "int" && (c.result == "rune" || c.result == "byte") {
+				v = value{c.result + "(" + v.code + ")", c.result}
+			}
 			if v.typ != c.result {
 				fail(c.start, "return type is %s, got %s", c.result, v.typ)
 			}
@@ -270,6 +287,9 @@ func (c *compiler) declare(op string) {
 
 func (c *compiler) fieldType() string {
 	if c.take("[") {
+		if c.take("]") {
+			return "[]" + c.fieldType()
+		}
 		if c.kind != scanner.Int {
 			fail(c.pos, "expected array length")
 		}
@@ -279,13 +299,28 @@ func (c *compiler) fieldType() string {
 		return "[" + size + "]" + c.fieldType()
 	}
 	p := c.pos
+	pointer := c.take("*")
 	n := c.ident()
-
+	if c.tok == "." || pointer {
+		path, member := c.goMember(n)
+		obj, ok := c.goObject(path, member).(*types.TypeName)
+		if !ok || !obj.Exported() {
+			fail(p, "unknown exported Go type %s.%s", path, member)
+		}
+		t := obj.Type()
+		if pointer {
+			t = types.NewPointer(t)
+		}
+		return c.goTypeName(t)
+	}
 	if t := primitives[n]; t != "" {
 		return t
 	}
 	if c.structs[name(n)] != nil || c.enums[n] != nil {
 		return name(n)
+	}
+	if n == "rune" || n == "byte" || n == "error" {
+		return n
 	}
 	if t := shortTypes[n]; t != "" {
 		return t
@@ -331,6 +366,7 @@ func (c *compiler) definition(op string) {
 		c.structs[typ] = schema
 	}
 	c.take(";")
+	c.typeDefs = append(c.typeDefs, lines...)
 	for _, line := range lines {
 		c.defs = append(c.defs, line)
 		c.defPos = append(c.defPos, c.start)
@@ -338,7 +374,18 @@ func (c *compiler) definition(op string) {
 }
 
 func (c *compiler) expr() value {
+	v := c.primary()
+	for c.take(".") {
+		v = c.singleResult(c.method(v, c.ident()))
+	}
+	return v
+}
+
+func (c *compiler) primary() value {
 	p := c.pos
+	if c.take("@") {
+		return c.callback(c.ident(), p)
+	}
 	if c.take(".") {
 		return value{"asmAtom(" + strconv.Quote(c.ident()) + ")", "asmAtom"}
 	}
@@ -422,17 +469,24 @@ func (c *compiler) expr() value {
 			}
 			fail(p, "unknown variable or constant %q", t)
 		}
-		return c.reference()
+		v, m := c.refOrMethod(c.ident(), p)
+		if m != "" {
+			return c.singleResult(c.method(v, m))
+		}
+		return v
 	}
 	fail(p, "expected value, got %q", t)
 	return value{}
 }
 func (c *compiler) reference() value {
 	p := c.pos
-	n := c.ident()
-	return c.referenceTail(n, p)
+	v, m := c.refOrMethod(c.ident(), p)
+	if m != "" {
+		fail(p, "a method cannot be a destination")
+	}
+	return v
 }
-func (c *compiler) referenceTail(n string, p scanner.Position) value {
+func (c *compiler) baseRef(n string, p scanner.Position) value {
 	typ := c.symbols[n]
 	if typ == "" {
 		fail(p, "unknown variable or constant %q", n)
@@ -441,11 +495,20 @@ func (c *compiler) referenceTail(n string, p scanner.Position) value {
 	if c.params[n] != "" {
 		code = c.params[n]
 	}
+	return value{code, typ}
+}
+
+func (c *compiler) refOrMethod(n string, p scanner.Position) (value, string) {
+	v := c.baseRef(n, p)
+	typ, code := v.typ, v.code
 	for {
 		p = c.pos
 		switch {
 		case c.take("."):
 			field := c.ident()
+			if c.tok == "(" {
+				return value{code, typ}, field
+			}
 			if c.structs[typ][field] == "" {
 				fail(p, "unknown field %q on %s", field, typ)
 			}
@@ -460,10 +523,19 @@ func (c *compiler) referenceTail(n string, p scanner.Position) value {
 				fail(p, "array index must be an integer")
 			}
 			c.expect("]")
-			typ = typ[strings.IndexByte(typ, ']')+1:]
+			if t := c.goPackages.known[typ]; t != nil {
+				switch seq := t.Underlying().(type) {
+				case *types.Slice:
+					typ = c.goTypeName(seq.Elem())
+				case *types.Array:
+					typ = c.goTypeName(seq.Elem())
+				}
+			} else {
+				typ = typ[strings.IndexByte(typ, ']')+1:]
+			}
 			code += "[" + index.code + "]"
 		default:
-			return value{code, typ}
+			return value{code, typ}, ""
 		}
 	}
 }

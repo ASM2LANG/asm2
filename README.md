@@ -20,6 +20,8 @@ Use the Go toolchain specified in `go.mod`. The compiler uses the standard libra
 go run . run examples/hello.asm2
 go run . run examples/control.asm2
 go run . run examples/stdlib.asm2
+go run . run examples/callbacks.asm2
+go run . run examples/closures.asm2
 go run . stdlib
 go run . check examples/robot.asm2
 go run . transpile examples/robot.asm2 > /tmp/robot.go
@@ -36,6 +38,31 @@ statement or type definition. Only `run` executes the program.
 
 Go callers can use `compiler.Compile(filename, source)` from `asm2/lang/compiler`.
 It returns formatted Go bytes and an error. Source diagnostics use `*compiler.Error`.
+
+## VS Code and the language server
+
+The [VS Code extension](editors/vscode) associates `.asm2` files with asm2.
+It includes TextMate highlighting, compiler diagnostics for unsaved edits,
+completion, hover help, go-to-definition and the symbol outline. Navigation
+and completion use symbols in the current document. The extension runs the
+bundled server in trusted workspaces. Open the module folder so the Go tools
+can find your dependencies.
+
+To build and install for the current machine, use Go, Node.js 22 and the
+VS Code command-line launcher.
+
+```sh
+cd editors/vscode
+npm ci --ignore-scripts
+npm test
+npm run package
+code --install-extension ./asm2.vsix
+```
+
+Reload the VS Code window after upgrading. Set `asm2.serverPath` to the
+absolute path to a custom CLI if you prefer a local build. Other LSP editors
+can launch `asm2 lsp` over standard input and output. The server accepts
+full-document synchronization and reports UTF-16 positions.
 
 ## Play Gap Rush
 
@@ -192,7 +219,8 @@ print text;
   The short type names are `int`, `float`, `string`, `bool`, and `atom`.
   The original type names, user-defined types, and fixed arrays also work.
 - Arguments pass by value. A local declaration can shadow a parameter once,
-  including with a different type. Functions cannot access top-level variables.
+  including with a different type. Named `fn` definitions have their own
+  scope. Use a closure for shared access to enclosing variables.
 - `push ret, value;` writes the typed return register and continues execution.
   `ret;` returns immediately. Reaching the closing parenthesis also returns.
   A typed function must contain a `push ret`. A path that skips every push
@@ -202,6 +230,30 @@ print text;
   or use `-> void` and invoke it with `call name(arguments);`.
 - Calls can precede definitions. Recursion and mutual recursion are supported.
   See [the factorial example](examples/control.asm2).
+
+### Capturing closures
+
+Use `closure` to declare a local function. Its body can read and update
+variables already declared in its enclosing scope, including parameters.
+Closures share those bindings by reference. Each invocation of an enclosing
+function creates fresh local bindings. A closure has its own labels and
+return register. Declare it before calling it or passing it to Go with `@`.
+
+```asm2
+var total, 0;
+closure bump[int step] -> int (
+    add total, step;
+    push ret, total;
+)
+var result, 0;
+call result, bump(3);
+call result, bump(4);
+print total, result;  // 7 7
+```
+
+Nested closures can capture variables from multiple enclosing scopes.
+A parameter with the same name takes precedence. Captured constants remain
+read-only. A jump that skips the declaration leaves the closure uninitialized.
 
 ## Go standard library
 
@@ -237,10 +289,83 @@ invalid:
 print err;
 ```
 
-See [the standard-library example](examples/stdlib.asm2). Package discovery
-covers public Go packages. The interop supports package-level calls and
-values. Receiver methods, callbacks written in asm2, and generic result
-inference are still unsupported.
+See [the standard-library example](examples/stdlib.asm2).
+
+### Receiver methods
+
+Call an exported Go method on a value just as you would call a package
+function. Use `call` with a destination to write one result into an existing
+variable. Use brackets for multiple results. Omit the destination to discard
+results. The compiler checks the receiver and argument types.
+
+```asm2
+var buffer, bytes.NewBufferString("asm");
+var [written, err], buffer.WriteString("2");
+cmp err, nil;
+jne failed;
+var size, 0;
+call size, buffer.Len();
+print buffer.String(), size;  // asm2 4
+call buffer.Reset();
+ret;
+failed:
+print err.Error();
+```
+
+Empty braces create the zero value of an exported Go struct, as in
+`var builder, strings.Builder{};`. A single result can be the receiver of
+another method, as in `print time.Unix(0, 0).UTC().Year();`.
+
+### Callbacks and generic calls
+
+Prefix a named asm2 function with `@` to pass it to Go. The callback can be
+declared before or after its use. Its parameter and return types must match
+the Go callback signature. It follows the usual asm2 function scoping rules
+and cannot capture variables from a caller.
+
+```asm2
+fn positive[int x] -> bool (
+    push ret, FALSE;
+    cmp x, 0;
+    jle done;
+    push ret, TRUE;
+done:
+)
+
+var numbers, [-3, 0, 7, 2];
+var index, slices.IndexFunc(numbers, @positive);
+var largest, slices.Max(numbers);
+print index, largest;  // 2 7
+```
+
+Function signatures can use slices such as `[]int`, `rune`, `byte`, `error`,
+and exported Go types such as `time.Time` and `*bytes.Buffer`. A function
+declared to return `rune` or `byte` converts an integer passed to `push ret`
+to that width.
+
+Go infers generic type arguments from the operands. You can store one
+result with `var` or `call`, or several with `var [index, found], ...;`.
+To provide explicit type arguments, put them between the Go function name
+and its operands. Supply the leading arguments and let Go infer the rest,
+or specify all of them. The compiler checks the generic constraints.
+
+```asm2
+var zero, cmp.Or[int]();
+var scores, [4, 12, 21];
+var peak, slices.Max[[]int](scores);
+var [index, ok], slices.BinarySearch[[]int, int](scores, 12);
+print zero, peak, index, ok;  // 0 21 1 true
+```
+
+The [closures example](examples/closures.asm2) passes a capturing predicate
+to `slices.IndexFunc` with both full and partial type arguments.
+
+When a Go parameter requires a slice, an asm2 array variable supplies a view of its
+storage. An operation like `slices.Sort(numbers);` changes the original
+array. Use `var copyOfNumbers, slices.Clone(numbers);` for a separate copy.
+
+The [ranking example](examples/callbacks.asm2) uses the same asm2 comparator
+to sort and search a slice, then formats the results with buffer methods.
 
 ## Package aliases and external Go libraries
 
@@ -281,7 +406,6 @@ var size, rl.MeasureText("READY", 24);
 This lets asm2 store values such as Go's `color.RGBA` and pass them back to
 Go. Initializers convert built-in integer results to `int` and `float32` to
 `float64`. Integer conversion can truncate values outside the native range.
-Generic Go functions are unsupported in initializers.
 
 Use an exported package function. With a destination, `call_from_go`
 requires one directly assignable Go result. Without a

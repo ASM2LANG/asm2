@@ -14,6 +14,7 @@ type local struct {
 type scope struct {
 	locals          []local
 	symbols, params map[string]string
+	closures        map[string]signature
 	labels          map[string]int
 	targets         map[string]bool
 	jumps           []jump
@@ -29,7 +30,7 @@ type jump struct {
 }
 
 func newScope() *scope {
-	return &scope{symbols: map[string]string{}, params: map[string]string{}, labels: map[string]int{}, targets: map[string]bool{}}
+	return &scope{closures: map[string]signature{}, symbols: map[string]string{}, params: map[string]string{}, labels: map[string]int{}, targets: map[string]bool{}}
 }
 
 func (c *compiler) label(n string) {
@@ -127,14 +128,7 @@ type callSite struct {
 	signature
 }
 
-func (c *compiler) function() {
-	start := c.start
-	n := c.ident()
-	if _, ok := c.functions[n]; ok {
-		fail(start, "duplicate function %q", n)
-	}
-	outer := c.scope
-	c.scope = newScope()
+func (c *compiler) functionHeader(n string) (string, signature) {
 	c.expect("[")
 	var params []string
 	var sig signature
@@ -156,15 +150,58 @@ func (c *compiler) function() {
 	if c.take("-") {
 		c.expect(">")
 		if !c.take("void") {
-			c.result = c.fieldType()
-			sig.result = c.result
-			header += " (asmRet " + c.result + ")"
+			sig.result = c.fieldType()
+			header += " (asmRet " + sig.result + ")"
 		}
 	}
-	c.functions[n] = sig
+	return header, sig
+}
+
+func (s signature) goType() string {
+	t := "func(" + strings.Join(s.args, ",") + ")"
+	if s.result != "" {
+		t += " " + s.result
+	}
+	return t
+}
+
+func (c *compiler) function(closure bool) {
+	start := c.start
+	var n string
+	if closure {
+		n = c.fresh()
+	} else {
+		n = c.ident()
+		if _, ok := c.functions[n]; ok {
+			fail(start, "duplicate function %q", n)
+		}
+	}
+	outer := c.scope
+	c.scope = newScope()
+	header, sig := c.functionHeader(n)
+	c.result = sig.result
+	if closure {
+		// Declare storage separately so recursion works and a jump can skip
+		// initialization without crossing a Go declaration.
+		outer.closures[n] = sig
+		outer.symbols[n] = sig.goType()
+		for key, t := range outer.symbols {
+			if c.symbols[key] != "" {
+				continue
+			}
+			c.symbols[key] = t
+			if param := outer.params[key]; param != "" {
+				c.params[key] = param
+			}
+			if local, ok := outer.closures[key]; ok {
+				c.closures[key] = local
+			}
+		}
+		header = name(n) + " = func" + strings.TrimPrefix(header, "func asmFn_"+n)
+	} else {
+		c.functions[n] = sig
+	}
 	c.expect("(")
-	c.defs = append(c.defs, header+" {")
-	c.defPos = append(c.defPos, start)
 	c.block(true)
 	c.start = c.pos
 	c.expect(")")
@@ -179,9 +216,23 @@ func (c *compiler) function() {
 		}
 	}
 	c.emit("}")
-	c.defs = append(c.defs, c.body...)
-	c.defPos = append(c.defPos, c.bodyPos...)
+	inner := c.scope
 	c.scope = outer
+	if closure {
+		c.start = start
+		decl := "var " + name(n) + " " + sig.goType()
+		c.locals = append(c.locals, local{len(c.body), decl, ""})
+		c.emit(decl)
+		c.emit("_ = " + name(n))
+		c.emit(header + " {")
+		c.body = append(c.body, inner.body...)
+		c.bodyPos = append(c.bodyPos, inner.bodyPos...)
+	} else {
+		c.defs = append(c.defs, header+" {")
+		c.defPos = append(c.defPos, start)
+		c.defs = append(c.defs, inner.body...)
+		c.defPos = append(c.defPos, inner.bodyPos...)
+	}
 }
 
 func (c *compiler) arguments() []value {
@@ -204,21 +255,33 @@ func (c *compiler) call() {
 	// A bare function name followed by '(' is a void call.
 	n := c.ident()
 	if c.tok != "(" && (c.tok != "." || c.symbols[n] != "") {
-		dest = c.referenceTail(n, c.start)
+		var member string
+		dest, member = c.refOrMethod(n, c.start)
+		if member != "" {
+			code, _ := c.method(dest, member)
+			c.expect(";")
+			c.emit(code)
+			return
+		}
 		c.expect(",")
 		n = c.ident()
 	}
-	if c.tok == "." {
+	if c.tok == "." || c.tok == "[" {
+		if c.symbols[n] != "" {
+			receiver, member := c.refOrMethod(n, c.start)
+			if member == "" {
+				fail(c.start, "expected a method call")
+			}
+			c.storeResult(dest, c.singleResult(c.method(receiver, member)))
+			c.expect(";")
+			return
+		}
 		path, member := c.goMember(n)
 		if dest.code == "" {
 			code, _ := c.goInvocation(path, member)
 			c.emit(code)
 		} else {
-			result := c.goValue(path, member)
-			if result.typ != dest.typ {
-				fail(c.start, "destination requires %s, got %s", dest.typ, result.typ)
-			}
-			c.emit(dest.code + " = " + result.code)
+			c.storeResult(dest, c.goValue(path, member))
 		}
 		c.expect(";")
 		return
@@ -230,8 +293,14 @@ func (c *compiler) call() {
 		site.args = append(site.args, arg.typ)
 	}
 	c.expect(";")
-	c.calls = append(c.calls, site)
-	code := "asmFn_" + n + "(" + strings.Join(args, ",") + ")"
+	target := "asmFn_" + n
+	if sig, ok := c.closures[n]; ok {
+		checkCall(site, sig)
+		target = name(n)
+	} else {
+		c.calls = append(c.calls, site)
+	}
+	code := target + "(" + strings.Join(args, ",") + ")"
 	if dest.code != "" {
 		code = dest.code + " = " + code
 	}
@@ -245,17 +314,20 @@ func (c *compiler) checkCalls() {
 		if !ok {
 			fail(call.pos, "unknown function %q", call.name)
 		}
-		if len(sig.args) != len(call.args) {
-			fail(call.pos, "%s expects %d arguments, got %d", call.name, len(sig.args), len(call.args))
+		checkCall(call, sig)
+	}
+}
+func checkCall(call callSite, sig signature) {
+	if len(sig.args) != len(call.args) {
+		fail(call.pos, "%s expects %d arguments, got %d", call.name, len(sig.args), len(call.args))
+	}
+	for i, t := range sig.args {
+		if t != call.args[i] {
+			fail(call.pos, "%s argument %d requires %s, got %s", call.name, i+1, t, call.args[i])
 		}
-		for i, t := range sig.args {
-			if t != call.args[i] {
-				fail(call.pos, "%s argument %d requires %s, got %s", call.name, i+1, t, call.args[i])
-			}
-		}
-		if sig.result != call.result {
-			fail(call.pos, "%s result requires %s", call.name, resultDestination(sig.result))
-		}
+	}
+	if sig.result != call.result {
+		fail(call.pos, "%s result requires %s", call.name, resultDestination(sig.result))
 	}
 }
 func resultDestination(t string) string {
@@ -263,4 +335,11 @@ func resultDestination(t string) string {
 		return "no destination"
 	}
 	return fmt.Sprintf("a destination of type %s", t)
+}
+
+func (c *compiler) storeResult(dest, result value) {
+	if result.typ != dest.typ {
+		fail(c.start, "destination requires %s, got %s", dest.typ, result.typ)
+	}
+	c.emit(dest.code + " = " + result.code)
 }

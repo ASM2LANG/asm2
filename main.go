@@ -2,6 +2,7 @@ package main
 
 import (
 	"asm2/lang/compiler"
+	"asm2/lang/internal/lsp"
 	"fmt"
 	"io"
 	"os"
@@ -17,6 +18,9 @@ func main() {
 }
 
 func run(args []string) error {
+	if (len(args) == 1 || len(args) == 2 && args[1] == "--stdio") && args[0] == "lsp" {
+		return lsp.Serve(os.Stdin, os.Stdout)
+	}
 	if len(args) == 1 && args[0] == "stdlib" {
 		paths, err := compiler.StandardPackages()
 		if err != nil {
@@ -28,7 +32,7 @@ func run(args []string) error {
 		return nil
 	}
 	if len(args) != 2 || (args[0] != "transpile" && args[0] != "run" && args[0] != "check") {
-		return fmt.Errorf("usage: asm2 <transpile|check|run> <file.asm2|-> or asm2 stdlib")
+		return fmt.Errorf("usage: asm2 <transpile|check|run> <file.asm2|-> or asm2 stdlib | lsp")
 	}
 	file := args[1]
 	var input []byte
