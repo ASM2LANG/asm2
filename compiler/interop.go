@@ -16,6 +16,7 @@ import (
 
 type goImports struct {
 	loader  types.Importer
+	paths   map[string]string // asm2 package name to import path
 	aliases map[string]string
 	lines   []string
 }
@@ -37,11 +38,11 @@ func exportData(path string) (io.ReadCloser, error) {
 
 func (c *compiler) goCall() {
 	prefix := ""
-	if c.kind == scanner.Ident {
+	if c.kind == scanner.Ident && c.goPackages.paths[c.tok] == "" {
 		prefix = c.reference().code + " = "
 		c.expect(",")
 	}
-	code, _ := c.goInvocation()
+	code, _ := c.goInvocation(c.packagePath())
 	c.emit(prefix + code)
 }
 
@@ -55,8 +56,8 @@ func (g *goImports) alias(path string) string {
 	return g.aliases[path]
 }
 
-func (c *compiler) goInitializer() value {
-	code, sig := c.goInvocation()
+func (c *compiler) goInitializer(path string) value {
+	code, sig := c.goInvocation(path)
 	if sig.Results().Len() != 1 {
 		fail(c.start, "Go initializer requires exactly one result")
 	}
@@ -76,7 +77,29 @@ func (c *compiler) goInitializer() value {
 	return value{code, typ}
 }
 
-func (c *compiler) goInvocation() (string, *types.Signature) {
+func (c *compiler) packageAlias() {
+	n := c.fresh()
+	c.expect(",")
+	if c.kind != scanner.String {
+		fail(c.pos, "expected quoted Go package path")
+	}
+	path := c.packagePath()
+	c.expect(";")
+	if c.goPackages.paths == nil {
+		c.goPackages.paths = map[string]string{}
+	}
+	c.goPackages.paths[n] = path
+}
+
+func (c *compiler) packagePath() string {
+	if c.kind == scanner.Ident {
+		path := c.goPackages.paths[c.tok]
+		if path == "" {
+			fail(c.pos, "unknown package alias %q", c.tok)
+		}
+		c.next()
+		return path
+	}
 	if c.kind != scanner.String {
 		fail(c.pos, "expected quoted Go package path")
 	}
@@ -88,6 +111,10 @@ func (c *compiler) goInvocation() (string, *types.Signature) {
 		path = "github.com/gen2brain/raylib-go/raylib"
 	}
 	c.next()
+	return path
+}
+
+func (c *compiler) goInvocation(path string) (string, *types.Signature) {
 	c.expect(".")
 	n := c.ident()
 	args := c.arguments()

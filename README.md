@@ -96,7 +96,24 @@ Constants require Go-compatible constant values. Arrays and constructions use
 | `div x, y;` | Divide x by y, truncating integer results toward zero |
 | `print x, y;` | Print space-separated values and a newline |
 
-Both operands must have the same type. A destination can be a variable,
+### Three-operand arithmetic
+
+`add`, `sub`, `mul`, and `div` also accept `destination, left, right`.
+The two-operand form updates the destination in place. The three-operand
+form reads both inputs before writing the result to the declared destination.
+
+```asm2
+var gap, 400;
+var width, 105;
+var leftEdge, 0;
+var rightEdge, 0;
+sub leftEdge, gap, width;
+add rightEdge, gap, width;
+print leftEdge, rightEdge;  // 295 505
+sub leftEdge, 10;           // 285
+```
+
+All operands must have the same type. A destination can be a variable,
 a field, or an indexed element. Array literals are nonempty and homogeneous.
 Length is part of the type. Indexing starts at zero.
 
@@ -186,6 +203,26 @@ print text;
 
 ## Calling Go packages
 
+Declare a package alias at the top level before its first use. Functions
+can use aliases too. Each alias reserves its name for the rest of the file.
+The compiler loads a package on first use.
+
+```asm2
+alias str, "strings";
+alias out, "fmt";
+
+var message, str.ToUpper("hello");
+call message, str.Repeat(message, 2);
+out.Println(message);  // HELLOHELLO
+```
+
+Use `var` to infer the result type, or `call destination, alias.Function(...);`
+to update an existing destination. Both forms require a single result and
+apply the same numeric conversions. To discard results, write
+`alias.Function(...);` or `call alias.Function(...);`.
+
+The original `call_from_go` form accepts a quoted package path or an alias.
+
 ```asm2
 var message, "";
 call_from_go message, "strings".ToUpper("hello");
@@ -195,8 +232,9 @@ call_from_go "fmt".Println(message);
 A variable can also take its type from a single-result Go call.
 
 ```asm2
-var mint, call_from_go "raylib".GetColor(0x35F6D2FF);
-var size, call_from_go "raylib".MeasureText("READY", 24);
+alias rl, "raylib";
+var mint, rl.GetColor(0x35F6D2FF);
+var size, rl.MeasureText("READY", 24);
 ```
 
 This lets asm2 store values such as Go's `color.RGBA` and pass them back to
@@ -204,8 +242,8 @@ Go. Initializers convert built-in integer results to `int` and `float32` to
 `float64`. Integer conversion can truncate values outside the native range.
 Generic Go functions are unsupported in initializers.
 
-Use a quoted Go import path and an exported package function. With a
-destination, the Go function must return one assignable result. Without a
+Use an exported package function. With a destination, `call_from_go`
+requires one directly assignable Go result. Without a
 destination, any results are discarded. The compiler uses `go list` in the
 working module to load package signatures. Add external dependencies to that
 module with `go get` before compiling. Only run programs whose Go calls you trust.

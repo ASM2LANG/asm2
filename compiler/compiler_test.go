@@ -218,3 +218,66 @@ func TestGapRushLogic(t *testing.T) {
     print hit;
  `, "48\n752\n400\nfalse\ntrue\ntrue\nfalse\nfalse\n")
 }
+
+func TestPackageAliases(t *testing.T) {
+	runProgram(t, "aliases", `
+		alias text, "strings";
+		alias out, "fmt";
+		alias bits, "math";
+		fn show[string word] (
+			var upper, text.ToUpper(word);
+			out.Println(upper);
+		)
+		call show("hello");
+		var words, ["a", "b"];
+		call words[1], text.Repeat(words[0], 3);
+		call out.Println(words);
+		var n, 0;
+		call n, bits.Float32bits(0.0);
+		call_from_go out.Println(n);
+		var msg, call_from_go text.TrimSpace(" OK ");
+		call_from_go "fmt".Println(msg);
+	`, "HELLO\n[a aaa]\n0\nOK\n")
+}
+
+func TestThreeOperandArithmetic(t *testing.T) {
+	runProgram(t, "arithmetic", `
+		construction Point(x, Integer;)
+		var pt, Point{};
+		var values, [17, 4];
+		sub pt.x, values[0], values[1];
+		print pt.x, values;
+		mul values[1], pt.x, -2;
+		div pt.x, values[1], 4;
+		add values[0], 10, values[0];
+		print pt.x, values;
+		var ratio, 0.0;
+		div ratio, 7.0, 2.0;
+		var text, "";
+		add text, "Gap ", "Rush";
+		print ratio, text;
+	`, "13 [17 4]\n-6 [27 -26]\n3.5 Gap Rush\n")
+}
+
+func TestAliasAndArithmeticErrors(t *testing.T) {
+	for _, src := range []string{
+		`alias p, "fmt"; alias p, "strings";`,
+		`alias p, "fmt"; var p, 0;`,
+		`var p, 0; alias p, "fmt";`,
+		`fn demo[] (alias p, "fmt";)`,
+		`alias p, "../bad";`,
+		`alias p, "strings"; p.Missing();`,
+		`alias p, "strings"; var n, 0; call n, p.ToUpper("hi");`,
+		`var x, 1; add x, 1, 2.0;`,
+		`var x, 1; mov x, 2, 3;`,
+		`var x, 1; sub x, 1, 2, 3;`,
+		`const x, 1; mul x, 1, 2;`,
+		`var x, 1; div x, 4, 0;`,
+	} {
+		t.Run(src, func(t *testing.T) {
+			if _, err := compiler.Compile("bad.asm2", "\n"+src); err == nil || !strings.HasPrefix(err.Error(), "bad.asm2:2:") {
+				t.Fatalf("expected source error, got %v", err)
+			}
+		})
+	}
+}

@@ -76,10 +76,17 @@ func (c *compiler) block(inFunction bool) {
 			c.label(op)
 			continue
 		}
-		if inFunction && (op == "fn" || op == "enum" || op == "construction") {
+		if inFunction && (op == "fn" || op == "enum" || op == "construction" || op == "alias") {
 			fail(c.start, "definitions must be at top level")
 		}
+		if path := c.goPackages.paths[op]; path != "" && c.tok == "." {
+			code, _ := c.goInvocation(path)
+			c.emit(code)
+			continue
+		}
 		switch op {
+		case "alias":
+			c.packageAlias()
 		case "fn":
 			c.function()
 		case "call":
@@ -130,19 +137,34 @@ func (c *compiler) block(inFunction bool) {
 			c.expect(";")
 			c.emit("asmPrint(" + strings.Join(args, ",") + ")")
 		case "mov", "add", "sub", "mul", "div":
-			dest := c.reference()
-			c.expect(",")
-			rhs := c.expr()
-			if dest.typ != rhs.typ {
-				fail(c.start, "%s requires matching types, got %s and %s", op, dest.typ, rhs.typ)
-			}
-			c.expect(";")
-			operator := map[string]string{"mov": "=", "add": "+=", "sub": "-=", "mul": "*=", "div": "/="}[op]
-			c.emit(dest.code + " " + operator + " " + rhs.code)
+			c.assignment(op)
 		default:
 			fail(c.start, "unknown instruction %q", op)
 		}
 	}
+}
+
+var arithmetic = map[string]string{"add": "+", "sub": "-", "mul": "*", "div": "/"}
+
+func (c *compiler) assignment(op string) {
+	dest := c.reference()
+	source := func() string {
+		c.expect(",")
+		v := c.expr()
+		if dest.typ != v.typ {
+			fail(c.start, "%s requires matching types, got %s and %s", op, dest.typ, v.typ)
+		}
+		return v.code
+	}
+	left := source()
+	operator := arithmetic[op]
+	if op != "mov" && c.tok == "," {
+		right := source()
+		c.emit(dest.code + " = " + left + " " + operator + " " + right)
+	} else {
+		c.emit(dest.code + " " + operator + "= " + left)
+	}
+	c.expect(";")
 }
 
 func fail(p scanner.Position, f string, args ...any) {
@@ -207,7 +229,7 @@ var primitives = map[string]string{"Integer": "int", "Float": "float64", "String
 func (c *compiler) fresh() string {
 	p := c.pos
 	n := c.ident()
-	if n == "TRUE" || n == "FALSE" || primitives[n] != "" || c.symbols[n] != "" || c.enums[n] != nil || c.structs[name(n)] != nil {
+	if n == "TRUE" || n == "FALSE" || primitives[n] != "" || c.goPackages.paths[n] != "" || c.symbols[n] != "" || c.enums[n] != nil || c.structs[name(n)] != nil {
 		fail(p, "reserved or already declared name %q", n)
 	}
 	return n
@@ -225,7 +247,9 @@ func (c *compiler) declare(op string) {
 	var v value
 	if op == "var" && c.tok == "call_from_go" && c.symbols[c.tok] == "" {
 		c.next()
-		v = c.goInitializer()
+		v = c.goInitializer(c.packagePath())
+	} else if op == "var" && c.goPackages.paths[c.tok] != "" {
+		v = c.goInitializer(c.packagePath())
 	} else {
 		v = c.expr()
 		c.expect(";")

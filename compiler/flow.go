@@ -194,10 +194,27 @@ func (c *compiler) call() {
 	var dest value
 	// A bare function name followed by '(' is a void call.
 	n := c.ident()
-	if c.tok != "(" {
+	if c.tok != "(" && c.goPackages.paths[n] == "" {
 		dest = c.referenceTail(n, c.start)
 		c.expect(",")
 		n = c.ident()
+	}
+	if c.tok == "." {
+		path := c.goPackages.paths[n]
+		if path == "" {
+			fail(c.start, "unknown package alias %q", n)
+		}
+		if dest.code == "" {
+			code, _ := c.goInvocation(path)
+			c.emit(code)
+		} else {
+			result := c.goInitializer(path)
+			if result.typ != dest.typ {
+				fail(c.start, "destination requires %s, got %s", dest.typ, result.typ)
+			}
+			c.emit(dest.code + " = " + result.code)
+		}
+		return
 	}
 	site := callSite{name: n, pos: c.start, signature: signature{result: dest.typ}}
 	var args []string
