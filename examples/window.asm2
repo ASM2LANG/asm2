@@ -1,0 +1,12 @@
+fn create[int x, string y] -> int (
+    var x, “string”;
+    var z, 1000;
+    var y, 720;
+    call_from_go “raylib”.InitWindow(z, y, x);
+    push ret, y;
+)
+
+var height, 0;
+call height, create(0, "demo");
+print height;
+call_from_go "raylib".CloseWindow();

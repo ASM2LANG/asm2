@@ -1,0 +1,94 @@
+package compiler
+
+import (
+	"fmt"
+	"go/importer"
+	"go/token"
+	"go/types"
+	"io"
+	"os"
+	"os/exec"
+	"regexp"
+	"strconv"
+	"strings"
+	"text/scanner"
+)
+
+type goImports struct {
+	loader  types.Importer
+	aliases map[string]string
+	lines   []string
+}
+
+var packagePath = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_.~-]*(/[a-zA-Z0-9_][a-zA-Z0-9_.~-]*)*$`)
+
+// Read export data from the caller's module, including its selected versions.
+func exportData(path string) (io.ReadCloser, error) {
+	cmd := exec.Command("go", "list", "-mod=readonly", "-export", "-f", "{{.Export}}", path)
+	out, err := cmd.Output()
+	if e, ok := err.(*exec.ExitError); ok {
+		return nil, fmt.Errorf("go list: %s", strings.TrimSpace(string(e.Stderr)))
+	}
+	if err != nil {
+		return nil, err
+	}
+	return os.Open(strings.TrimSpace(string(out)))
+}
+
+func (c *compiler) goCall() {
+	prefix := ""
+	if c.kind == scanner.Ident {
+		prefix = c.reference().code + " = "
+		c.expect(",")
+	}
+	if c.kind != scanner.String {
+		fail(c.pos, "expected quoted Go package path")
+	}
+	path, err := strconv.Unquote(c.tok)
+	if err != nil || !packagePath.MatchString(path) || path == "all" || path == "std" || path == "cmd" {
+		fail(c.pos, "invalid Go package path")
+	}
+	if path == "raylib" {
+		path = "github.com/gen2brain/raylib-go/raylib"
+	}
+	c.next()
+	c.expect(".")
+	n := c.ident()
+	args := c.arguments()
+	g := &c.goPackages
+	if g.loader == nil {
+		g.loader = importer.ForCompiler(token.NewFileSet(), "gc", exportData)
+		g.aliases = map[string]string{}
+	}
+	pkg, err := g.loader.Import(path)
+	if err != nil {
+		fail(c.start, "cannot import %q: %v", path, err)
+	}
+	fn, ok := pkg.Scope().Lookup(n).(*types.Func)
+	if !ok || !fn.Exported() {
+		fail(c.start, "unknown exported Go function %s.%s", path, n)
+	}
+	if g.aliases[path] == "" {
+		alias := fmt.Sprintf("asmGo%d", len(g.lines))
+		g.aliases[path] = alias
+		g.lines = append(g.lines, "import "+alias+" "+strconv.Quote(path))
+	}
+	sig := fn.Signature()
+	var codes []string
+	for i, arg := range args {
+		code := arg.code
+		params := sig.Params()
+		var t types.Type
+		if sig.Variadic() && i >= params.Len()-1 {
+			t = params.At(params.Len() - 1).Type().(*types.Slice).Elem()
+		} else if i < params.Len() {
+			t = params.At(i).Type()
+		}
+		// Libraries such as raylib take fixed-width numbers for dimensions.
+		if b, ok := t.(*types.Basic); ok && ((arg.typ == "int" && b.Info()&types.IsInteger != 0 && b.Kind() != types.Int) || (arg.typ == "float64" && b.Kind() == types.Float32)) {
+			code = b.Name() + "(" + code + ")"
+		}
+		codes = append(codes, code)
+	}
+	c.emit(prefix + g.aliases[path] + "." + n + "(" + strings.Join(codes, ",") + ")")
+}

@@ -26,16 +26,19 @@ func (e *Error) Error() string {
 
 type value struct{ code, typ string }
 type compiler struct {
-	s               scanner.Scanner
-	kind            rune
-	tok             string
-	pos, start      scanner.Position
-	symbols         map[string]string
-	enums           map[string]map[string]string
-	structs         map[string]map[string]string
-	defs, body      []string
-	defPos, bodyPos []scanner.Position
-	prints          bool
+	s          scanner.Scanner
+	kind       rune
+	tok        string
+	pos, start scanner.Position
+	*scope
+	functions  map[string]signature
+	calls      []callSite
+	goPackages goImports
+	enums      map[string]map[string]string
+	structs    map[string]map[string]string
+	defs       []string
+	defPos     []scanner.Position
+	prints     bool
 }
 
 // Compile returns formatted Go source or the first source diagnostic.
@@ -49,17 +52,63 @@ func Compile(filename, source string) (out []byte, err error) {
 			}
 		}
 	}()
-	c := &compiler{symbols: map[string]string{}, enums: map[string]map[string]string{}, structs: map[string]map[string]string{}}
+	c := &compiler{scope: newScope(), functions: map[string]signature{}, enums: map[string]map[string]string{}, structs: map[string]map[string]string{}}
 	c.s.Init(strings.NewReader(source))
 	c.s.Filename = filename
 	c.s.Mode = scanner.GoTokens &^ scanner.ScanChars
 	c.s.Error = func(s *scanner.Scanner, msg string) { fail(s.Pos(), "%s", msg) }
 	c.next()
+	c.block(false)
+	c.finishScope()
+	c.checkCalls()
+	return c.generate()
+}
+
+func (c *compiler) block(inFunction bool) {
 	for c.kind != scanner.EOF {
+		if inFunction && c.tok == ")" {
+			return
+		}
 		c.start = c.pos
-		op := c.tok
+		op, kind := c.tok, c.kind
 		c.next()
+		if kind == scanner.Ident && c.take(":") {
+			c.label(op)
+			continue
+		}
+		if inFunction && (op == "fn" || op == "enum" || op == "construction") {
+			fail(c.start, "definitions must be at top level")
+		}
 		switch op {
+		case "fn":
+			c.function()
+		case "call":
+			c.call()
+		case "call_from_go":
+			c.goCall()
+		case "push":
+			if c.result == "" {
+				fail(c.start, "push ret requires a function with a result")
+			}
+			c.expect("ret")
+			c.expect(",")
+			v := c.expr()
+			if v.typ != c.result {
+				fail(c.start, "return type is %s, got %s", c.result, v.typ)
+			}
+			c.expect(";")
+			c.emit("asmRet = " + v.code)
+			c.pushed = true
+		case "ret":
+			c.expect(";")
+			c.emit("return")
+		case "jmp":
+			c.emit("goto " + c.target())
+		case "cmp":
+			c.compare()
+		case "je", "jne", "jl", "jle", "jg", "jge":
+			fail(c.start, "%s must follow cmp or another conditional jump", op)
+
 		case "var", "const":
 			if c.take("(") {
 				for !c.take(")") {
@@ -94,7 +143,6 @@ func Compile(filename, source string) (out []byte, err error) {
 			fail(c.start, "unknown instruction %q", op)
 		}
 	}
-	return c.generate()
 }
 
 func fail(p scanner.Position, f string, args ...any) {
@@ -166,13 +214,21 @@ func (c *compiler) fresh() string {
 }
 func (c *compiler) emit(s string) { c.body = append(c.body, s); c.bodyPos = append(c.bodyPos, c.start) }
 func (c *compiler) declare(op string) {
-	n := c.fresh()
+	// The initializer still sees the parameter when a local shadows it.
+	var n string
+	if c.params[c.tok] != "" {
+		n = c.ident()
+	} else {
+		n = c.fresh()
+	}
 	c.expect(",")
 	v := c.expr()
 	c.expect(";")
+	delete(c.params, n)
 	c.symbols[n] = v.typ
 	c.emit(op + " " + name(n) + " " + v.typ + " = " + v.code)
 	if op == "var" {
+		c.locals = append(c.locals, local{len(c.body) - 1, "var " + name(n) + " " + v.typ, name(n) + " = " + v.code})
 		c.emit("_ = " + name(n))
 	}
 }
@@ -189,11 +245,15 @@ func (c *compiler) fieldType() string {
 	}
 	p := c.pos
 	n := c.ident()
+
 	if t := primitives[n]; t != "" {
 		return t
 	}
 	if c.structs[name(n)] != nil || c.enums[n] != nil {
 		return name(n)
+	}
+	if t := shortTypes[n]; t != "" {
+		return t
 	}
 	fail(p, "unknown type %q", n)
 	return ""
@@ -328,11 +388,17 @@ func (c *compiler) expr() value {
 func (c *compiler) reference() value {
 	p := c.pos
 	n := c.ident()
+	return c.referenceTail(n, p)
+}
+func (c *compiler) referenceTail(n string, p scanner.Position) value {
 	typ := c.symbols[n]
 	if typ == "" {
 		fail(p, "unknown variable or constant %q", n)
 	}
 	code := name(n)
+	if c.params[n] != "" {
+		code = c.params[n]
+	}
 	for {
 		p = c.pos
 		switch {
@@ -363,7 +429,10 @@ func (c *compiler) reference() value {
 // Check the generated statements before formatting so diagnostics can be
 // mapped back to asm2. A local print signature avoids loading Go packages.
 func (c *compiler) generate() ([]byte, error) {
-	lines := []string{"package main", "type asmAtom string", "func asmPrint(...any) {}"}
+	lines := []string{"package main"}
+	lines = append(lines, c.goPackages.lines...)
+	lines = append(lines, "type asmAtom string", "func asmPrint(...any) {}")
+	stub := len(lines) - 1
 	positions := make([]scanner.Position, len(lines))
 	lines = append(lines, c.defs...)
 	positions = append(positions, c.defPos...)
@@ -378,7 +447,7 @@ func (c *compiler) generate() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := new(types.Config).Check("main", fs, []*ast.File{file}, nil); err != nil {
+	if _, err := (&types.Config{Importer: c.goPackages.loader}).Check("main", fs, []*ast.File{file}, nil); err != nil {
 		if e, ok := err.(types.Error); ok {
 			i := fs.Position(e.Pos).Line - 1
 			if i >= 0 && i < len(positions) {
@@ -387,7 +456,7 @@ func (c *compiler) generate() ([]byte, error) {
 		}
 		return nil, err
 	}
-	lines[2] = ""
+	lines[stub] = ""
 	if c.prints {
 		lines[0] += "\nimport \"fmt\""
 		for i, line := range lines {

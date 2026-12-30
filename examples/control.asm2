@@ -1,0 +1,19 @@
+var result, 0;
+call result, factorial(5);
+call report(result);
+
+fn factorial[int n] -> int (
+    var product, 1;
+loop:
+    cmp n, 1;
+    jle done;
+    mul product, n;
+    sub n, 1;
+    jmp loop;
+done:
+    push ret, product;
+)
+
+fn report[int answer] (
+    call_from_go "fmt".Println("5! =", answer);
+)

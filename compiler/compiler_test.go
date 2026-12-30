@@ -46,9 +46,10 @@ func TestErrors(t *testing.T) {
 
 func TestPrograms(t *testing.T) {
 	cases := map[string]string{
-		"hello": "20 string string atom 1.11 sds false true\n",
-		"robot": "{scout Moving [12 -2]}\nIdle [12 3]\n",
-		"math":  "5\n",
+		"control": "5! = 120\n",
+		"hello":   "20 string string atom 1.11 sds false true\n",
+		"robot":   "{scout Moving [12 -2]}\nIdle [12 3]\n",
+		"math":    "5\n",
 	}
 	for n, want := range cases {
 		t.Run(n, func(t *testing.T) {
@@ -60,17 +61,107 @@ func TestPrograms(t *testing.T) {
 				}
 				src = data
 			}
-			out, err := compiler.Compile(n, string(src))
-			if err != nil {
-				t.Fatal(err)
-			}
-			path := filepath.Join(t.TempDir(), "main.go")
-			if err := os.WriteFile(path, out, 0600); err != nil {
-				t.Fatal(err)
-			}
-			got, err := exec.Command("go", "run", path).CombinedOutput()
-			if err != nil || string(got) != want {
-				t.Fatalf("got %q, %v, want %q", got, err, want)
+			runProgram(t, n, string(src), want)
+		})
+	}
+}
+
+func runProgram(t *testing.T, n, src, want string) {
+	t.Helper()
+	out, err := compiler.Compile(n, src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "main.go")
+	if err := os.WriteFile(path, out, 0600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := exec.Command("go", "run", path).CombinedOutput()
+	if err != nil || string(got) != want {
+		t.Fatalf("got %q, %v, want %q", got, err, want)
+	}
+}
+
+func TestRecursiveCalls(t *testing.T) {
+	runProgram(t, "recursive", `
+ var results, [0,0];
+ call results[1], sum(10);
+ print results;
+ fn sum[int n] -> int (
+    cmp n, 0;
+    je done;
+    var prev, n;
+    sub prev, 1;
+    var total, 0;
+    call total, sum(prev);
+    add total, n;
+    push ret, total;
+    ret;
+ done:
+    push ret, 0;
+ )`, "[0 55]\n")
+}
+
+func TestBranches(t *testing.T) {
+	runProgram(t, "branches", `
+ jmp start;
+ var skipped, 9;
+ start:
+ print skipped;
+ cmp 1, 2; je bad; jl less;
+ bad: print "bad"; ret;
+ less: cmp 1.5, 1.5; jne bad; jge equal;
+ jmp bad;
+ equal: cmp "b", "a"; jle bad; jg more;
+ jmp bad;
+ more: cmp .ready, .done; jne next;
+ jmp bad;
+ next: cmp TRUE, TRUE; je end;
+ jmp bad;
+ end: print "ok";
+ `, "0\nok\n")
+}
+
+func TestGoCallsAndShadowing(t *testing.T) {
+	runProgram(t, "external", `
+ fn create[int x, string y] -> string (
+    var x, “string”;
+    var y, 720;
+    call_from_go x, "strings".ToUpper(x);
+    push ret, x;
+    call_from_go "fmt".Println(y);
+ )
+ var result, "";
+ call result, create(1, "test");
+ print result;
+ `, "720\nSTRING\n")
+}
+
+func TestFlowErrors(t *testing.T) {
+	for src, want := range map[string]string{
+		"jmp missing;":                    "unknown label",
+		"here: here:":                     "duplicate label",
+		"fn f[] (here:) jmp here;":        "unknown label",
+		"je done; done:":                  "must follow cmp",
+		"cmp TRUE, 1; je done; done:":     "matching types",
+		"cmp TRUE, FALSE; jl done; done:": "cannot order",
+		"cmp 1, 2;":                       "conditional jump",
+		"fn f[] -> int ()":                "must set",
+		"fn f[string y] -> string (var y, 720; push ret, y;)": "return type",
+		"fn f[] () fn f[] ()":                      "duplicate function",
+		"fn f[int x] () call f();":                 "expects 1",
+		"fn f[int x] () call f(1.0);":              "argument 1",
+		"fn f[] -> int (push ret, 1;) call f();":   "destination",
+		"fn f[] (print x;) var x, 3;":              "unknown variable",
+		"call missing();":                          "unknown function",
+		"push ret, 1;":                             "requires a function",
+		`call_from_go "strings".ToUpper(1);`:       "cannot use",
+		`call_from_go "strings".NoSuchFunction();`: "unknown exported",
+	} {
+		t.Run(src, func(t *testing.T) {
+			_, err := compiler.Compile("check.asm2", "\n"+src)
+			if err == nil || !strings.HasPrefix(err.Error(), "check.asm2:2:") || !strings.Contains(err.Error(), want) {
+				t.Fatalf("expected %q, got %v", want, err)
 			}
 		})
 	}

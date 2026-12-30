@@ -1,8 +1,8 @@
 # asm2
 
 asm2 is an experimental, statically typed language that compiles to standalone Go.
-Each instruction puts its destination first. Statements run in order inside
-a generated `main` function.
+Each instruction puts its destination first. Top-level instructions run inside a generated
+Go `main` function. Each `fn` compiles to a separate Go function.
 
 ```asm2
 var x, 10;
@@ -14,10 +14,11 @@ print x;  // 36
 
 ## Try it
 
-Use the Go toolchain specified in `go.mod`. No external packages are required.
+Use the Go toolchain specified in `go.mod`. The compiler uses the standard library. The optional window example uses raylib.
 
 ```sh
 go run . run examples/hello.asm2
+go run . run examples/control.asm2
 go run . check examples/robot.asm2
 go run . transpile examples/robot.asm2 > /tmp/robot.go
 go run /tmp/robot.go
@@ -105,5 +106,100 @@ print bot.mode, bot.position; // Moving [4 0]
 ```
 
 Omitted fields receive Go zero values, including an empty string for an
-uninitialized enum. The current version supports straight-line programs.
-There are no jumps, loops, functions, or general infix expressions yet.
+uninitialized enum.
+
+## Labels, comparisons and jumps
+
+```asm2
+var n, 3;
+loop:
+    print n;
+    sub n, 1;
+    cmp n, 0;
+    jg loop;
+```
+
+This prints 3, 2, and 1. Use `jmp label;` for an unconditional jump.
+A label ends with a colon and belongs to the current function. The top-level
+program has its own labels. Both forward and backward jumps work.
+
+Follow `cmp left, right;` immediately with one or more conditional jumps.
+The operands are evaluated once. The first matching jump wins. If none match,
+execution continues after the last jump.
+
+| Jump | Condition |
+| --- | --- |
+| `je` | equal |
+| `jne` | unequal |
+| `jl` | less than |
+| `jle` | less than or equal |
+| `jg` | greater than |
+| `jge` | greater than or equal |
+
+The operands must have the same type. All types support equality.
+Integers, floats and strings also support ordering. Variables start with
+their Go zero value. Jumping over an initializer leaves the current value
+unchanged. Jumping back through it runs the initializer again.
+
+## Functions
+
+```asm2
+fn greet[string who, int count] -> string (
+    var message, "Hi ";
+    add message, who;
+    print count;
+    push ret, message;
+)
+
+var text, "";
+call text, greet("Ada", 3);
+print text;
+```
+
+- Write parameters as `type name` inside square brackets. Use `[]` for no arguments.
+  The short type names are `int`, `float`, `string`, `bool`, and `atom`.
+  The original type names, user-defined types, and fixed arrays also work.
+- Arguments pass by value. A local declaration can shadow a parameter once,
+  including with a different type. Functions cannot access top-level variables.
+- `push ret, value;` writes the typed return register and continues execution.
+  `ret;` returns immediately. Reaching the closing parenthesis also returns.
+  A typed function must contain a `push ret`. A path that skips every push
+  returns the type's zero value. At top level, `ret;` exits the program.
+- `call destination, name(arguments);` stores a result in an existing variable,
+  field, or array element. For a function without a result, omit the arrow
+  or use `-> void` and invoke it with `call name(arguments);`.
+- Calls can precede definitions. Recursion and mutual recursion are supported.
+  See [the factorial example](examples/control.asm2).
+
+## Calling Go packages
+
+```asm2
+var message, "";
+call_from_go message, "strings".ToUpper("hello");
+call_from_go "fmt".Println(message);
+```
+
+Use a quoted Go import path and an exported package function. With a
+destination, the Go function must return one assignable result. Without a
+destination, any results are discarded. The compiler uses `go list` in the
+working module to load package signatures. Add external dependencies to that
+module with `go get` before compiling. Only run programs whose Go calls you trust.
+
+```asm2
+fn create[int x, string y] -> int (
+    var x, “string”;
+    var z, 1000;
+    var y, 720;
+    call_from_go “raylib”.InitWindow(z, y, x);
+    push ret, y;
+)
+```
+
+Here the local `y` shadows the string parameter, so the function returns
+an integer. To return the title, use `-> string` and `push ret, x;` instead.
+The shorthand `"raylib"` resolves to `github.com/gen2brain/raylib-go/raylib`.
+The compiler converts integer arguments to the Go integer widths requested by
+the function and floats to `float32` when required. Narrowing can lose range
+or precision. The [window example](examples/window.asm2) opens and closes
+a window immediately. Use `go run . check examples/window.asm2` to check it
+without launching the GUI.
