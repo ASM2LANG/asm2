@@ -1,0 +1,158 @@
+import "palette.asm2";
+var (
+    zenith, rl.GetColor(0x398ec5ff);
+    horizon, rl.GetColor(0xffdfa0ff);
+    cloud, rl.GetColor(0xfff1c8df);
+    cloudShadow, rl.GetColor(0xffc99dbb);
+    sunRing, rl.GetColor(0xffef9960);
+    farPeak, rl.GetColor(0x9892adff);
+    midPeak, rl.GetColor(0x687d9bff);
+    nearPeak, rl.GetColor(0x445f78ff);
+    forest, rl.GetColor(0x255260ff);
+    fir, rl.GetColor(0x164452ff);
+)
+
+closure vapor[int x, int y] (
+    var dx, 0;
+    var dy, 0;
+    pixel!(0, 0, 140, 8, cloudShadow);
+    pixel!(14, -10, 112, 12, cloud);
+    pixel!(32, -19, 68, 9, cloud);
+    pixel!(44, -26, 32, 7, cloud);
+    pixel!(-24, 0, 20, 4, cloud);
+    pixel!(118, 15, 52, 4, cloudShadow);
+    pixel!(64, 15, 35, 4, cloudShadow);
+)
+
+// Stepped ridgelines. Each layer scrolls a different fraction of the camera.
+closure ridge[int offset, int altitude, int scale, color.RGBA tint] (
+    var profile, [6, 4, 9, 15, 10, 8, 3, 5, 11, 8, 13, 9, 5, 4, 6, 10, 6];
+    var (
+        x, 0; y, 0; pos, 0; index, 0; remain, 0;
+        slope, 0; next, 0; v, 0; top, 0;
+    )
+    div top, camY, 3;
+    sub top, altitude, top;
+column:
+    add pos, x, offset;
+    div index, pos, 96;
+    mul remain, index, 96;
+    sub remain, pos, remain;
+wrap:
+    cmp index, 16;
+    jl sample;
+    sub index, 16;
+    jmp wrap;
+sample:
+    add next, index, 1;
+    sub slope, profile[next], profile[index];
+    mul slope, remain;
+    mul slope, scale;
+    div slope, 96;
+    mul v, profile[index], scale;
+    add v, slope;
+    div v, 6;
+    mul v, 6;
+    sub y, top, v;
+    rl.DrawRectangle(x, y, 8, 600, tint);
+    add x, 8;
+    cmp x, SW;
+    jl column;
+)
+
+closure sky[] (
+    var (
+        skyY, 0; x, 0; y, 0; dx, 0; dy, 0;
+        shift, 0; i, 0; h, 0; bottom, 0;
+    )
+    div skyY, camY, 3;
+    mul skyY, -1;
+    rl.DrawRectangleGradientV(0, skyY, SW, 410, zenith, horizon);
+    mov x, 832;
+    div shift, camX, 13;
+    sub x, shift;
+    add y, skyY, 191;
+    rl.DrawCircle(x, y, 79.0, sunRing);
+    rl.DrawCircle(x, y, 57.0, sunRing);
+    pixel!(-38, -20, 76, 40, paper);
+    pixel!(-30, -30, 60, 60, paper);
+    pixel!(-20, -38, 40, 76, paper);
+    div shift, camX, 6;
+    sub x, 234, shift;
+    add y, skyY, 163;
+    call vapor(x, y);
+    add x, 340;
+    sub y, 15;
+    call vapor(x, y);
+    add x, 420;
+    add y, 68;
+    call vapor(x, y);
+    add x, 216;
+    sub y, 74;
+    call vapor(x, y);
+    div shift, camX, 9;
+    call ridge(shift, 364, 10, farPeak);
+    div shift, camX, 5;
+    add shift, 426;
+    call ridge(shift, 420, 11, midPeak);
+    div shift, camX, 3;
+    call ridge(shift, 465, 10, nearPeak);
+    div shift, camX, 2;
+    div i, shift, 36;
+    mul x, i, 36;
+    sub x, shift;
+    add bottom, skyY, 463;
+    rl.DrawRectangle(0, bottom, SW, 500, fir);
+woods:
+    mul h, i, 37;
+    div y, h, 81;
+    mul y, 81;
+    sub h, y;
+    sub y, bottom, h;
+    sub y, 90;
+    pixel!(-4, 0, 8, 180, forest);
+    pixel!(-12, 15, 24, 150, forest);
+    pixel!(-20, 32, 40, 132, forest);
+    pixel!(-25, 57, 50, 130, forest);
+    pixel!(-9, 85, 18, 120, fir);
+    pixel!(-30, 108, 60, 140, fir);
+    add i, 1;
+    add x, 36;
+    cmp x, 1090;
+    jl woods;
+)
+
+// A tree occupies a single harvestable base tile. Its crown is decorative.
+closure tree[int x, int y, int height] (
+    var dx, 0;
+    var dy, 0;
+    pixel!(-5, 13, 34, 12, bark);
+    pixel!(1, -5, 23, 27, bark);
+    sub y, height;
+    pixel!(3, 0, 18, height, bark);
+    pixel!(7, 0, 10, height, cedar);
+    pixel!(7, 20, 4, 44, pine);
+    pixel!(16, 53, 13, 7, bark);
+    pixel!(25, 41, 7, 16, bark);
+    pixel!(-5, 38, 13, 8, bark);
+    pixel!(-9, 29, 8, 14, bark);
+    pixel!(-34, 2, 92, 20, fir);
+    pixel!(-21, 14, 67, 15, fir);
+    pixel!(-43, -16, 105, 26, teal);
+    pixel!(-34, -27, 93, 34, teal);
+    pixel!(-22, -45, 65, 23, teal);
+    pixel!(-11, -55, 39, 15, fern);
+    pixel!(-18, -45, 51, 20, fern);
+    pixel!(-32, -32, 54, 16, fern);
+    pixel!(-40, -21, 33, 16, fern);
+    pixel!(23, -25, 28, 14, fern);
+    pixel!(-10, -56, 34, 8, moss);
+    pixel!(-20, -47, 26, 9, moss);
+    pixel!(-32, -32, 14, 8, moss);
+    pixel!(31, -24, 13, 6, moss);
+    pixel!(-23, -9, 6, 7, gold);
+    pixel!(24, 4, 6, 7, orange);
+    pixel!(5, -24, 5, 6, gold);
+    pixel!(-11, 23, 5, 18, teal);
+    pixel!(37, 14, 4, 21, teal);
+)

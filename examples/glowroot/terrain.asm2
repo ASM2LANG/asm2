@@ -1,0 +1,199 @@
+import "scenery.asm2";
+import "wisps.asm2";
+
+closure crystal[int x, int y] (
+    var dx, 0;
+    var dy, 0;
+    pixel!(3, 10, 17, 9, deepGem);
+    pixel!(7, 5, 9, 15, gems);
+    pixel!(10, 2, 4, 12, paleGem);
+    pixel!(3, 9, 4, 6, gems);
+    pixel!(17, 7, 4, 8, gems);
+)
+
+closure lantern[int x, int y] (
+    var dx, 0;
+    var dy, 0;
+    pixel!(10, 0, 4, 5, pine);
+    pixel!(4, 4, 16, 17, bark);
+    pixel!(6, 6, 12, 12, orange);
+    pixel!(8, 7, 8, 10, gold);
+    pixel!(10, 8, 4, 7, paper);
+    pixel!(4, 3, 16, 3, gold);
+    pixel!(4, 19, 16, 3, pine);
+)
+
+closure timber[int x, int y] (
+    var dx, 0;
+    var dy, 0;
+    rl.DrawRectangle(x, y, 24, 24, bark);
+    pixel!(1, 1, 22, 10, cedar);
+    pixel!(1, 13, 22, 10, cedar);
+    pixel!(2, 1, 19, 2, pine);
+    pixel!(2, 13, 19, 2, pine);
+    pixel!(4, 6, 3, 3, bark);
+    pixel!(17, 17, 3, 3, bark);
+)
+
+closure tile[int x, int y, int kind, int grain, bool grass] (
+    var dx, 0;
+    var dy, 0;
+    var detail, 0;
+    div detail, grain, 7;
+    cmp kind, SOIL;
+    je soil;
+    cmp kind, WOOD;
+    je wood;
+    cmp kind, ROOT;
+    je floor;
+    cmp kind, LAMP;
+    je light;
+    rl.DrawRectangle(x, y, 24, 24, dusk);
+    cmp grain, 52;
+    jl dark;
+    pixel!(1, 1, 21, 20, slate);
+    pixel!(1, 1, 14, 3, quartz);
+    pixel!(17, 16, 6, 8, dusk);
+    jmp vein;
+dark:
+    pixel!(3, 2, 16, 18, slate);
+    pixel!(8, 4, 13, 11, slate);
+    pixel!(3, 2, 6, 3, quartz);
+vein:
+    cmp kind, SPARK;
+    jne done;
+    call crystal(x, y);
+    add dx, x, 12;
+    add dy, y, 12;
+    rl.DrawCircle(dx, dy, 19.0, halo);
+    ret;
+soil:
+    rl.DrawRectangle(x, y, 24, 24, earth);
+    pixel!(detail, 11, 8, 5, clay);
+    pixel!(4, detail, 6, 4, dirt);
+    cmp grain, 70;
+    jl turf;
+    pixel!(14, 19, 6, 3, dirt);
+    pixel!(3, 18, 3, 3, umber);
+turf:
+    cmp grass, FALSE;
+    je done;
+    pixel!(0, 0, 24, 11, teal);
+    pixel!(detail, 8, 7, 7, fern);
+    pixel!(0, 0, 24, 8, moss);
+    pixel!(0, -1, 24, 4, lime);
+    pixel!(detail, -6, 3, 7, moss);
+    cmp grain, 58;
+    jl done;
+    pixel!(15, -13, 3, 13, fern);
+    pixel!(13, -17, 8, 6, gold);
+    pixel!(15, -18, 4, 4, paper);
+    ret;
+wood:
+    call timber(x, y);
+    ret;
+floor:
+    rl.DrawRectangle(x, y, 24, 24, ink);
+    pixel!(3, 2, 16, 6, plum);
+    ret;
+light:
+    call lantern(x, y);
+done:
+)
+
+closure terrain[] (
+    var (
+        x, 0; y, 0; col, 0; row, 0; top, 0; bottom, 0;
+        kind, 0; grain, 0; grass, FALSE; above, 0;
+        tx, 0; ty, 0; height, 0; darkStart, 0;
+    )
+    div col, camX, TILE;
+    div top, camY, TILE;
+    add bottom, top, 27;
+    clamp!(bottom, 0, 71);
+column:
+    mul x, col, TILE;
+    sub x, camX;
+    mul darkStart, land.surface[col], TILE;
+    sub darkStart, camY;
+    rl.DrawRectangle(x, darkStart, TILE, 1800, plum);
+    mov row, top;
+drawRow:
+    mov kind, land.cells[row][col];
+    mul y, row, TILE;
+    sub y, camY;
+    mov grain, land.fleck[row][col];
+    cmp kind, AIR;
+    je air;
+    cmp kind, TREE;
+    je next;
+    mov grass, FALSE;
+    cmp row, land.surface[col];
+    jne render;
+    sub above, row, 1;
+    cmp land.cells[above][col], AIR;
+    je exposed;
+    cmp land.cells[above][col], TREE;
+    jne render;
+exposed:
+    mov grass, TRUE;
+render:
+    call tile(x, y, kind, grain, grass);
+    jmp next;
+air:
+    cmp row, land.surface[col];
+    jl next;
+    cmp grain, 75;
+    jl next;
+    add tx, x, 9;
+    add ty, y, 10;
+    rl.DrawRectangle(tx, ty, 6, 4, dusk);
+next:
+    add row, 1;
+    cmp row, bottom;
+    jle drawRow;
+    add col, 1;
+    cmp col, COLS;
+    jge details;
+    cmp x, 1032;
+    jl column;
+details:
+    // Use a second pass for tree crowns and lantern light across tile seams.
+    div col, camX, TILE;
+    sub col, 3;
+    clamp!(col, 0, 159);
+scan:
+    mul x, col, TILE;
+    sub x, camX;
+    sub row, land.surface[col], 1;
+    cmp land.cells[row][col], TREE;
+    jne lamps;
+    mul y, row, TILE;
+    sub y, camY;
+    add row, 1;
+    div height, land.fleck[row][col], 2;
+    add height, 78;
+    call tree(x, y, height);
+lamps:
+    mov row, top;
+check:
+    cmp land.cells[row][col], LAMP;
+    jne advance;
+    add tx, x, 12;
+    mul ty, row, TILE;
+    sub ty, camY;
+    add ty, 12;
+    rl.DrawCircle(tx, ty, 92.0, glow);
+    rl.DrawCircle(tx, ty, 56.0, glow);
+    rl.DrawCircle(tx, ty, 27.0, glow);
+advance:
+    add row, 1;
+    cmp row, bottom;
+    jle check;
+    add col, 1;
+    cmp col, COLS;
+    jge done;
+    cmp x, 1120;
+    jl scan;
+done:
+)

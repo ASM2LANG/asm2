@@ -1,0 +1,189 @@
+// The world is indexed [row][column]. Zero-initialized cells are air.
+alias rl, "raylib";
+const (
+    AIR, 0; SOIL, 1; SHALE, 2; WOOD, 3; SPARK, 4;
+    LAMP, 5; TREE, 6; ROOT, 7;
+    TILE, 24; COLS, 160; ROWS, 72;
+    SEA_LEVEL, 20; DEEP, 30;
+    SW, 1056; SH, 648;
+)
+construction Land (
+    cells, [72][160]int;
+    surface, [160]int;
+    fleck, [72][160]int;
+)
+construction Miner (
+    x, int; y, int; vy, int; facing, int; grounded, bool;
+    health, int; grace, int; swing, int;
+)
+var (
+    land, Land{};
+    hero, Miner{x: 1924, y: 446, facing: 1, health: 5};
+    bag, [0, 12, 0, 0, 0, 0];
+    slot, SOIL;
+    lit, 0;
+    won, FALSE;
+    tick, 0; scrollPhase, 0;
+    camX, 0; camY, 0;
+    toast, ""; timer, 0;
+    paused, FALSE;
+)
+
+macro clamp[dst, lo, hi] (
+    cmp $dst, $lo;
+    jge %%upper;
+    mov $dst, $lo;
+%%upper:
+    cmp $dst, $hi;
+    jle %%done;
+    mov $dst, $hi;
+%%done:
+)
+macro say[text] (
+    mov toast, $text;
+    mov timer, 120;
+)
+
+closure generate[] (
+    var (
+        col, 0; row, 0; height, 20; depth, 0;
+        roll, 0; typeID, SOIL; spacing, 3;
+    )
+column:
+    call roll, rl.GetRandomValue(0, 4);
+    cmp roll, 0;
+    je rise;
+    cmp roll, 1;
+    jne plateau;
+    add height, 1;
+    jmp plateau;
+rise:
+    sub height, 1;
+plateau:
+    clamp!(height, 16, 24);
+    cmp col, 68;
+    jl store;
+    cmp col, 90;
+    jg store;
+    mov height, 20;
+store:
+    mov land.surface[col], height;
+    mov row, height;
+layer:
+    sub depth, row, height;
+    mov typeID, SOIL;
+    call roll, rl.GetRandomValue(0, 99);
+    mov land.fleck[row][col], roll;
+    cmp depth, 4;
+    jl ore;
+    cmp depth, 6;
+    jg rock;
+    cmp roll, 30;
+    jl ore;
+rock:
+    mov typeID, SHALE;
+ore:
+    cmp depth, 3;
+    jl fill;
+    cmp roll, 5;
+    jge fill;
+    mov typeID, SPARK;
+fill:
+    mov land.cells[row][col], typeID;
+    add row, 1;
+    cmp row, ROWS;
+    jl layer;
+    sub spacing, 1;
+    cmp spacing, 0;
+    jg next;
+    sub row, height, 1;
+    mov land.cells[row][col], TREE;
+    call spacing, rl.GetRandomValue(4, 8);
+next:
+    add col, 1;
+    cmp col, COLS;
+    jl column;
+
+    // Overlapping chambers form long underground passages.
+    var (
+        caves, 44; steps, 0; cx, 0; cy, 0; ox, 0; oy, 0;
+        cost, 0; square, 0; radius, 0; direction, 0;
+    )
+cave:
+    call cx, rl.GetRandomValue(6, 153);
+    call cy, rl.GetRandomValue(30, 64);
+    call direction, rl.GetRandomValue(0, 1);
+    mul direction, 2;
+    sub direction, 1;
+    call steps, rl.GetRandomValue(6, 18);
+walk:
+    call radius, rl.GetRandomValue(5, 18);
+    mov oy, -3;
+caveRow:
+    mov ox, -4;
+caveCell:
+    mul cost, ox, ox;
+    mul square, oy, oy;
+    mul square, 2;
+    add cost, square;
+    cmp cost, radius;
+    jg skip;
+    add col, cx, ox;
+    add row, cy, oy;
+    mov land.cells[row][col], AIR;
+skip:
+    add ox, 1;
+    cmp ox, 4;
+    jle caveCell;
+    add oy, 1;
+    cmp oy, 3;
+    jle caveRow;
+    add cx, direction;
+    clamp!(cx, 5, 154);
+    call roll, rl.GetRandomValue(-1, 1);
+    add cy, roll;
+    clamp!(cy, 29, 67);
+    sub steps, 1;
+    cmp steps, 0;
+    jg walk;
+    sub caves, 1;
+    cmp caves, 0;
+    jg cave;
+
+    // A meadow, trees and a shallow vein within reach of the initial shaft.
+    mov col, 68;
+meadow:
+    mov land.cells[19][col], AIR;
+    add col, 1;
+    cmp col, 90;
+    jle meadow;
+    mov land.cells[19][69], TREE;
+    mov land.cells[19][75], TREE;
+    mov land.cells[19][84], TREE;
+    mov land.cells[19][89], TREE;
+    mov land.cells[23][78], SPARK;
+    mov land.cells[24][78], SPARK;
+    mov land.cells[23][82], SPARK;
+    mov land.cells[26][81], SPARK;
+    // First grotto. A shelf catches the player below the starting vein.
+    mov col, 74;
+grotto:
+    mov row, 29;
+hollow:
+    mov land.cells[row][col], AIR;
+    add row, 1;
+    cmp row, 34;
+    jl hollow;
+    mov land.cells[34][col], SHALE;
+    add col, 1;
+    cmp col, 86;
+    jle grotto;
+    mov land.cells[33][74], SPARK;
+    mov land.cells[30][86], SPARK;
+    mov col, 0;
+floor:
+    mov land.cells[71][col], ROOT;
+    add col, 1;
+    cmp col, COLS;
+    jl floor;
+)

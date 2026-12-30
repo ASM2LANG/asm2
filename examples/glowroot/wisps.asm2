@@ -1,0 +1,89 @@
+import "play.asm2";
+
+// Wisps phase through rock, closing in only below the meadow.
+var (
+    wispX, 0; wispY, 0; wispWait, 60;
+    hearts, 0; hurt, 0;
+)
+
+closure encounter[bool striking] (
+    cmp hero.grace, 0;
+    jle strike;
+    sub hero.grace, 1;
+strike:
+    cmp attack, 0;
+    jle ready;
+    sub attack, 1;
+    jmp depth;
+ready:
+    cmp striking, FALSE;
+    je depth;
+    mov attack, 22;
+    mov hero.swing, 12;
+depth:
+    cmp hero.y, 620;
+    jge cave;
+    mov hearts, 0;
+    mov wispWait, 60;
+    ret;
+cave:
+    cmp hearts, 0;
+    jg fly;
+    sub wispWait, 1;
+    cmp wispWait, 0;
+    jg done;
+    mov hearts, 2;
+    add wispX, hero.x, 310;
+    sub wispY, hero.y, 70;
+    mov hurt, 0;
+fly:
+    var dx, 0;
+    var dy, 0;
+    sub dx, hero.x, wispX;
+    add dx, 8;
+    sub dy, hero.y, wispY;
+    add dy, 17;
+    var horizontal, dx;
+    var vertical, dy;
+    clamp!(horizontal, -1, 1);
+    clamp!(vertical, -1, 1);
+    add wispX, horizontal;
+    add wispY, vertical;
+    cmp hurt, 0;
+    jle range;
+    sub hurt, 1;
+    ret;
+range:
+    mul dx, dx;
+    mul dy, dy;
+    add dx, dy;
+    cmp dx, 6400;
+    jg done;
+    cmp attack, 14;
+    jl bite;
+    sub hearts, 1;
+    mov hurt, 18;
+    mul horizontal, 40;
+    sub wispX, horizontal;
+    cmp hearts, 0;
+    jg done;
+    mov wispWait, 420;
+    add bag[SPARK], 1;
+    say!("Wisp caught! +1 sparkstone");
+    ret;
+bite:
+    cmp dx, 700;
+    jg done;
+    cmp hero.grace, 0;
+    jg done;
+    sub hero.health, 1;
+    mov hero.grace, 80;
+    cmp hero.health, 0;
+    jg done;
+    mov hero.health, 5;
+    call recall();
+    call camera();
+    mov hearts, 0;
+    say!("Rescued! Supplies kept");
+done:
+)

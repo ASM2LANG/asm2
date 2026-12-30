@@ -1,0 +1,39 @@
+import "world.asm2";
+
+// Colors are packed RGBA.
+var (
+    ink, rl.GetColor(0x17172dff);
+    plum, rl.GetColor(0x302441ff);
+    dusk, rl.GetColor(0x423458ff);
+    blue, rl.GetColor(0x354361ff);
+    shade, rl.GetColor(0x11122988);
+    paper, rl.GetColor(0xfff3ceff);
+    smoke, rl.GetColor(0xc0b9ccff);
+    hot, rl.GetColor(0xff6652ff);
+    orange, rl.GetColor(0xf78d39ff);
+    gold, rl.GetColor(0xffcb55ff);
+    sun, rl.GetColor(0xfff49aff);
+    glow, rl.GetColor(0xffbc4328);
+    teal, rl.GetColor(0x156467ff);
+    fern, rl.GetColor(0x258361ff);
+    moss, rl.GetColor(0x68b543ff);
+    lime, rl.GetColor(0xc4e658ff);
+    earth, rl.GetColor(0x874248ff);
+    dirt, rl.GetColor(0xaa5948ff);
+    clay, rl.GetColor(0x663545ff);
+    umber, rl.GetColor(0x4e2a40ff);
+    slate, rl.GetColor(0x514365ff);
+    quartz, rl.GetColor(0x756088ff);
+    bark, rl.GetColor(0x633041ff);
+    cedar, rl.GetColor(0xae583dff);
+    pine, rl.GetColor(0xe58a49ff);
+    gems, rl.GetColor(0x42f2d7ff);
+    deepGem, rl.GetColor(0x1e969cff);
+    paleGem, rl.GetColor(0xc1fff1ff);
+    halo, rl.GetColor(0x42ffd421);
+)
+macro pixel[ox, oy, w, h, color] (
+    add dx, x, $ox;
+    add dy, y, $oy;
+    rl.DrawRectangle(dx, dy, $w, $h, $color);
+)

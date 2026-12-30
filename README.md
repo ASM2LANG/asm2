@@ -132,6 +132,14 @@ absolute path to a custom CLI if you prefer a local build. Other LSP editors
 can launch `asm2 lsp` over standard input and output. The server accepts
 full-document synchronization and reports UTF-16 positions.
 
+## Play Glowroot
+
+Run `go run . run examples/glowroot` to explore a mining and building sandbox
+written in asm2 and raylib. Use A/D to walk, Space to jump and H for help.
+Craft three lanterns and hang them at least 10m underground.
+
+[Game guide and source](examples/glowroot/README.md) · [Entry point](examples/glowroot/main.asm2)
+
 ## Play Gap Rush
 
 Run `go run . run examples/gap_rush.asm2` from this directory on a desktop

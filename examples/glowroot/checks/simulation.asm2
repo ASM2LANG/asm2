@@ -1,0 +1,102 @@
+// Run this entry independently. It uses the same game logic without a window.
+import "../wisps.asm2";
+
+macro expect[actual, expected] (
+    cmp $actual, $expected;
+    je %%ok;
+    print "Unexpected state:", $actual, "expected", $expected;
+    os.Exit(1);
+%%ok:
+)
+
+macro settle[] (
+    var %%frames, 40;
+%%step:
+    call move(0, FALSE);
+    sub %%frames, 1;
+    cmp %%frames, 0;
+    jg %%step;
+    call camera();
+)
+macro mine[col, row] (
+    mul mouseX, $col, TILE;
+    sub mouseX, camX;
+    add mouseX, 12;
+    mul mouseY, $row, TILE;
+    sub mouseY, camY;
+    add mouseY, 12;
+    call target();
+    expect!(valid, TRUE);
+    var %%frames, 18;
+%%strike:
+    call harvest(TRUE);
+    sub %%frames, 1;
+    cmp %%frames, 0;
+    jg %%strike;
+    expect!(land.cells[$row][$col], AIR);
+)
+macro install[col, row] (
+    call craft();
+    expect!(slot, LAMP);
+    mov aimX, $col;
+    mov aimY, $row;
+    call place();
+    expect!(land.cells[$row][$col], LAMP);
+)
+
+call generate();
+settle!();
+expect!(hero.y, 446);
+call move(0, TRUE);
+expect!(hero.vy, -12);
+settle!();
+mine!(84, 19);
+expect!(bag[WOOD], 3);
+mov aimX, 81;
+mov aimY, 19;
+call place();
+expect!(land.cells[19][81], SOIL);
+call move(1, FALSE);
+call move(1, FALSE);
+expect!(hero.x, 1928);
+call move(-1, FALSE);
+mine!(80, 20);
+mine!(80, 21);
+mine!(80, 22);
+mine!(80, 23);
+mine!(80, 24);
+mine!(78, 23);
+mine!(78, 24);
+mine!(82, 23);
+install!(78, 23);
+expect!(lit, 0);
+mine!(78, 23);
+expect!(bag[LAMP], 1);
+settle!();
+mine!(80, 25);
+mine!(80, 26);
+mine!(80, 27);
+mine!(80, 28);
+settle!();
+expect!(hero.y, 782);
+mov aimX, 76;
+mov aimY, 31;
+call place();
+install!(80, 30);
+install!(84, 31);
+expect!(lit, 3);
+expect!(won, TRUE);
+mov wispWait, 0;
+call encounter(FALSE);
+mov wispX, hero.x;
+mov wispY, hero.y;
+call encounter(FALSE);
+expect!(hero.health, 4);
+call encounter(TRUE);
+expect!(hearts, 1);
+mov hurt, 0;
+call encounter(FALSE);
+expect!(hearts, 0);
+call recall();
+expect!(hero.y, 446);
+print "Glowroot gameplay checks passed";

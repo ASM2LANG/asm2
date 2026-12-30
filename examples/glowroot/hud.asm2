@@ -1,0 +1,105 @@
+import "actors.asm2";
+
+closure caption[string message, int y, int size, color.RGBA tint] (
+    var x, rl.MeasureText(message, size);
+    sub x, SW, x;
+    div x, 2;
+    rl.DrawText(message, x, y, size, tint);
+)
+
+closure hud[] (
+    var (
+        i, 1; x, 16; y, 14; dx, 0; dy, 0; frameColor, blue;
+        titles, ["", "Soil", "Shale", "Timber", "Spark", "Lamp"];
+    )
+slots:
+    mov frameColor, blue;
+    cmp i, slot;
+    jne card;
+    mov frameColor, gold;
+card:
+    pixel!(0, 4, 62, 52, shade);
+    pixel!(0, 0, 62, 52, frameColor);
+    pixel!(3, 3, 56, 46, ink);
+    add dx, x, 7;
+    rl.DrawText(strconv.Itoa(i), dx, 20, 12, frameColor);
+    add dx, x, 18;
+    call tile(dx, 20, i, 35, FALSE);
+    var amount, strconv.Itoa(bag[i]);
+    var textWidth, rl.MeasureText(amount, 16);
+    sub dx, 62, textWidth;
+    div dx, 2;
+    add dx, x;
+    rl.DrawText(amount, dx, 46, 16, paper);
+    add x, 66;
+    add i, 1;
+    cmp i, 5;
+    jle slots;
+    rl.DrawRectangle(380, 18, 296, 52, shade);
+    rl.DrawRectangle(380, 14, 296, 52, ink);
+    call caption("G L O W R O O T", 21, 18, gold);
+    cmp won, TRUE;
+    je victory;
+    var objective, fmt.Sprintf("Lamps at 10m+   %d / 3", lit);
+    call caption(objective, 44, 16, paper);
+    jmp health;
+victory:
+    call caption("Caves awakened", 44, 16, gems);
+health:
+    var depth, hero.y;
+    add depth, 17;
+    div depth, TILE;
+    sub depth, SEA_LEVEL;
+    clamp!(depth, 0, 52);
+    rl.DrawRectangle(704, 14, 130, 52, ink);
+    rl.DrawText("DEPTH", 715, 32, 16, smoke);
+    var number, fmt.Sprintf("%dm", depth);
+    rl.DrawText(number, 779, 30, 20, gems);
+    mov x, 870;
+    mov y, 25;
+    mov i, 1;
+    rl.DrawRectangle(856, 14, 184, 52, ink);
+heart:
+    mov frameColor, dusk;
+    cmp i, hero.health;
+    jg outline;
+    mov frameColor, hot;
+outline:
+    pixel!(0, 0, 10, 5, frameColor);
+    pixel!(14, 0, 10, 5, frameColor);
+    pixel!(0, 4, 24, 9, frameColor);
+    pixel!(4, 13, 16, 5, frameColor);
+    pixel!(8, 18, 8, 4, frameColor);
+    cmp i, hero.health;
+    jg next;
+    pixel!(3, 2, 4, 4, paper);
+next:
+    add x, 33;
+    add i, 1;
+    cmp i, 5;
+    jle heart;
+    rl.DrawRectangle(0, 610, SW, 38, ink);
+    rl.DrawText(titles[slot], 16, 620, 20, gold);
+    rl.DrawText("A/D Move    SPACE Jump    LMB Mine    RMB Place    1-5 Select    C Craft    F Strike    R Recall    H Help", 115, 621, 16, paper);
+    cmp timer, 0;
+    jle done;
+    rl.DrawRectangle(302, 554, 452, 36, ink);
+    call caption(toast, 563, 18, gold);
+done:
+)
+
+closure guide[] (
+    rl.DrawRectangle(0, 0, SW, SH, shade);
+    rl.DrawRectangle(202, 95, 652, 458, ink);
+    rl.DrawRectangle(202, 95, 652, 5, gold);
+    call caption("GLOWROOT", 126, 42, gold);
+    call caption("Hang three lanterns at 10m or deeper", 184, 22, gems);
+    rl.DrawText("01   Hold left click on a tree base for timber.", 244, 233, 19, paper);
+    rl.DrawText("02   Dig down and mine the turquoise crystals.", 244, 271, 19, paper);
+    rl.DrawText("03   Press C to turn 1 timber + 1 spark into a lamp.", 244, 309, 19, paper);
+    rl.DrawText("04   Right click below 10m to hang the lamp.", 244, 347, 19, paper);
+    rl.DrawRectangle(244, 397, 565, 2, dusk);
+    call caption("F repel wisps    R return home    ESC quit", 421, 18, smoke);
+    call caption("1-5 select materials to build with right click", 454, 18, smoke);
+    call caption("H   /   RESUME", 503, 20, gold);
+)

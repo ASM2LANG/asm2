@@ -1,0 +1,163 @@
+import "terrain.asm2";
+
+closure explorer[] (
+    var (
+        x, 0; y, 0; dx, 0; dy, 0; side, 0; hand, 0;
+        phase, 0; left, 0; right, 0; lens, 0;
+    )
+    sub x, hero.x, camX;
+    sub y, hero.y, camY;
+    add dx, x, 8;
+    add dy, y, 16;
+    cmp hero.y, 480;
+    jl blink;
+    rl.DrawCircle(dx, dy, 68.0, glow);
+    rl.DrawCircle(dx, dy, 35.0, glow);
+blink:
+    div phase, tick, 6;
+    div side, phase, 2;
+    mul side, 2;
+    sub phase, side;
+    cmp phase, 0;
+    je suit;
+    cmp hero.grace, 0;
+    jg done;
+    cmp hero.grounded, FALSE;
+    je stride;
+    cmp rl.IsKeyDown(65), TRUE;
+    je stride;
+    cmp rl.IsKeyDown(68), TRUE;
+    je stride;
+    cmp rl.IsKeyDown(262), TRUE;
+    je stride;
+    cmp rl.IsKeyDown(263), FALSE;
+    je suit;
+stride:
+    mov left, -3;
+    mov right, 12;
+    jmp legs;
+suit:
+    mov right, 8;
+legs:
+    pixel!(left, 24, 8, 10, ink);
+    pixel!(right, 24, 8, 10, ink);
+    pixel!(-2, 13, 20, 15, ink);
+    pixel!(0, 16, 16, 10, blue);
+    pixel!(3, 23, 10, 3, quartz);
+    pixel!(1, 17, 14, 4, hot);
+    mov lens, 10;
+    cmp hero.facing, 1;
+    je east;
+    mov lens, 2;
+    pixel!(15, 16, 11, 4, hot);
+    pixel!(24, 13, 8, 4, hot);
+    pixel!(14, 20, 5, 7, cedar);
+    jmp head;
+east:
+    pixel!(-10, 16, 11, 4, hot);
+    pixel!(-16, 13, 8, 4, hot);
+    pixel!(-3, 20, 5, 7, cedar);
+head:
+    pixel!(-4, -3, 24, 19, ink);
+    pixel!(-1, -6, 18, 5, ink);
+    pixel!(-2, -1, 20, 13, orange);
+    pixel!(1, -4, 14, 8, gold);
+    pixel!(0, 5, 16, 9, plum);
+    pixel!(lens, 7, 4, 5, paleGem);
+    pixel!(-5, 1, 26, 4, gold);
+    pixel!(lens, -2, 5, 6, paper);
+    // Pick handle and blade
+    mul side, hero.facing, 10;
+    add side, 6;
+    pixel!(side, 19, 5, 6, gold);
+    mov hand, 9;
+    cmp hero.swing, 0;
+    jle lift;
+    mov hand, 19;
+lift:
+    add side, hero.facing;
+    pixel!(side, hand, 4, 14, pine);
+    sub side, 5;
+    pixel!(side, hand, 14, 4, smoke);
+    add hand, 4;
+    pixel!(side, hand, 3, 4, paper);
+    add side, 11;
+    pixel!(side, hand, 3, 4, paper);
+done:
+)
+
+closure effects[] (
+    var (
+        x, 0; y, 0; dx, 0; dy, 0; t, 0; p, 0; wing, 0;
+    )
+    cmp attack, 14;
+    jl wisp;
+    sub x, hero.x, camX;
+    add x, 8;
+    sub y, hero.y, camY;
+    add y, 17;
+    rl.DrawCircle(x, y, 80.0, halo);
+    rl.DrawCircleLines(x, y, 78.0, gems);
+wisp:
+    cmp hearts, 0;
+    je debris;
+    sub x, wispX, camX;
+    sub y, wispY, camY;
+    rl.DrawCircle(x, y, 27.0, rl.GetColor(0xf35ba12a));
+    mov wing, -11;
+    cmp scrollPhase, 7;
+    jl wings;
+    mov wing, 0;
+wings:
+    pixel!(-21, wing, 42, 8, hot);
+    pixel!(-12, -6, 24, 13, ink);
+    pixel!(-8, -10, 16, 20, ink);
+    pixel!(-6, -7, 12, 14, hot);
+    pixel!(-4, -4, 8, 8, paper);
+    cmp hurt, 0;
+    jle debris;
+    pixel!(-9, -10, 18, 20, paper);
+debris:
+    cmp burst, 0;
+    jle done;
+    mul x, flashX, TILE;
+    sub x, camX;
+    add x, 12;
+    mul y, flashY, TILE;
+    sub y, camY;
+    add y, 12;
+    sub t, 10, burst;
+    mul t, 3;
+    mul p, t, -1;
+    pixel!(p, p, 5, 5, gold);
+    pixel!(t, p, 5, 5, paper);
+    pixel!(p, t, 4, 4, pine);
+    pixel!(t, t, 4, 4, gold);
+done:
+)
+
+closure cursor[] (
+    cmp valid, FALSE;
+    je done;
+    var x, 0;
+    var y, 0;
+    mul x, aimX, TILE;
+    sub x, camX;
+    mul y, aimY, TILE;
+    sub y, camY;
+    rl.DrawRectangleLines(x, y, 24, 24, paper);
+    sub x, 1;
+    sub y, 1;
+    rl.DrawRectangleLines(x, y, 26, 26, ink);
+    cmp progress, 0;
+    je done;
+    sub y, 6;
+    rl.DrawRectangle(x, y, 26, 5, ink);
+    var fill, progress;
+    mul fill, 24;
+    div fill, duration;
+    add x, 1;
+    add y, 1;
+    rl.DrawRectangle(x, y, fill, 3, gold);
+done:
+)

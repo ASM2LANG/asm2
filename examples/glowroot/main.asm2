@@ -1,0 +1,60 @@
+import "hud.asm2";
+
+rl.InitWindow(SW, SH, "Glowroot  /  asm2");
+rl.SetTargetFPS(60);
+call generate();
+call camera();
+say!("Mine tree bases and crystals   /   H for help");
+mov timer, 360;
+
+frame:
+    cmp rl.WindowShouldClose(), TRUE;
+    je exit;
+    cmp rl.IsKeyPressed(72), FALSE;
+    je check;
+    cmp paused, TRUE;
+    je resume;
+    mov paused, TRUE;
+    jmp render;
+resume:
+    mov paused, FALSE;
+check:
+    cmp paused, TRUE;
+    je render;
+    add tick, 1;
+    add scrollPhase, 1;
+    cmp scrollPhase, 14;
+    jl timers;
+    mov scrollPhase, 0;
+timers:
+    cmp burst, 0;
+    jle notice;
+    sub burst, 1;
+notice:
+    cmp timer, 0;
+    jle swing;
+    sub timer, 1;
+swing:
+    cmp hero.swing, 0;
+    jle step;
+    sub hero.swing, 1;
+step:
+    call controls();
+    call encounter(rl.IsKeyDown(70));
+render:
+    rl.BeginDrawing();
+    rl.ClearBackground(plum);
+    call sky();
+    call terrain();
+    call effects();
+    call explorer();
+    call cursor();
+    call hud();
+    cmp paused, FALSE;
+    je present;
+    call guide();
+present:
+    rl.EndDrawing();
+    jmp frame;
+exit:
+    rl.CloseWindow();

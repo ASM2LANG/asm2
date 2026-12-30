@@ -1,0 +1,352 @@
+import "world.asm2";
+
+var (
+    mouseX, 0; mouseY, 0;
+    aimX, 0; aimY, 0; valid, FALSE;
+    digX, -1; digY, -1; progress, 0; duration, 12;
+    flashX, 0; flashY, 0; burst, 0;
+    attack, 0;
+)
+
+closure solid[int col, int row] -> bool (
+    var cell, land.cells[row][col];
+    push ret, FALSE;
+    cmp cell, AIR;
+    je done;
+    cmp cell, LAMP;
+    je done;
+    cmp cell, TREE;
+    je done;
+    push ret, TRUE;
+done:
+)
+
+// The 16 x 34 pixel body can overlap three rows at once.
+closure blocked[int x, int y] -> bool (
+    push ret, TRUE;
+    cmp x, 0;
+    jl done;
+    cmp x, 3824;
+    jg done;
+    cmp y, 0;
+    jl done;
+    cmp y, 1694;
+    jg done;
+    var left, x;
+    div left, TILE;
+    var right, x;
+    add right, 15;
+    div right, TILE;
+    var row, y;
+    div row, TILE;
+    var bottom, y;
+    add bottom, 33;
+    div bottom, TILE;
+    var wall, FALSE;
+check:
+    call wall, solid(left, row);
+    cmp wall, TRUE;
+    je done;
+    call wall, solid(right, row);
+    cmp wall, TRUE;
+    je done;
+    add row, 1;
+    cmp row, bottom;
+    jle check;
+    push ret, FALSE;
+done:
+)
+
+closure recall[] (
+    mov hero.x, 1924;
+    mov hero.y, 446;
+    mov hero.vy, 0;
+    mov hero.grace, 90;
+    mov progress, 0;
+    mov attack, 0;
+    say!("Back at the meadow");
+)
+
+closure move[int direction, bool jump] (
+    var (
+        trial, 0; wall, FALSE; steps, 4; dy, 1;
+    )
+    cmp direction, 0;
+    je vertical;
+    mov hero.facing, direction;
+stride:
+    add trial, hero.x, direction;
+    call wall, blocked(trial, hero.y);
+    cmp wall, TRUE;
+    je vertical;
+    mov hero.x, trial;
+    sub steps, 1;
+    cmp steps, 0;
+    jg stride;
+vertical:
+    cmp hero.grounded, TRUE;
+    jne gravity;
+    cmp jump, TRUE;
+    jne gravity;
+    mov hero.vy, -13;
+gravity:
+    add hero.vy, 1;
+    clamp!(hero.vy, -13, 14);
+    mov hero.grounded, FALSE;
+    mov steps, hero.vy;
+    cmp steps, 0;
+    je done;
+    jg sweep;
+    mov dy, -1;
+    mul steps, -1;
+sweep:
+    add trial, hero.y, dy;
+    call wall, blocked(hero.x, trial);
+    cmp wall, TRUE;
+    je stop;
+    mov hero.y, trial;
+    sub steps, 1;
+    cmp steps, 0;
+    jg sweep;
+    ret;
+stop:
+    mov hero.vy, 0;
+    cmp dy, 1;
+    jne done;
+    mov hero.grounded, TRUE;
+done:
+)
+
+closure camera[] (
+    sub camX, hero.x, 520;
+    sub camY, hero.y, 348;
+    clamp!(camX, 0, 2784);
+    clamp!(camY, 0, 1080);
+)
+
+closure target[] (
+    mov valid, FALSE;
+    cmp mouseX, 0;
+    jl done;
+    cmp mouseX, SW;
+    jge done;
+    cmp mouseY, 74;
+    jl done;
+    cmp mouseY, 610;
+    jge done;
+    add aimX, mouseX, camX;
+    div aimX, TILE;
+    add aimY, mouseY, camY;
+    div aimY, TILE;
+    // A click along a trunk also selects its root.
+    var base, land.surface[aimX];
+    sub base, 1;
+    cmp land.cells[base][aimX], TREE;
+    jne reach;
+    cmp land.cells[aimY][aimX], AIR;
+    jne reach;
+    var distance, 0;
+    sub distance, base, aimY;
+    cmp distance, 1;
+    jl reach;
+    cmp distance, 3;
+    jg reach;
+    cmp rl.IsMouseButtonPressed(1), TRUE;
+    je reach;
+    mov aimY, base;
+reach:
+    cmp aimY, 71;
+    jge done;
+    var dx, 0;
+    var dy, 0;
+    mul dx, aimX, TILE;
+    sub dx, hero.x;
+    add dx, 4;
+    mul dy, aimY, TILE;
+    sub dy, hero.y;
+    sub dy, 5;
+    mul dx, dx;
+    mul dy, dy;
+    add dx, dy;
+    cmp dx, 20736;
+    jg done;
+    mov valid, TRUE;
+done:
+)
+
+closure harvest[bool digging] (
+    cmp digging, FALSE;
+    je reset;
+    cmp valid, FALSE;
+    je reset;
+    var item, land.cells[aimY][aimX];
+    cmp item, AIR;
+    je reset;
+    cmp item, ROOT;
+    je reset;
+    cmp aimX, digX;
+    jne start;
+    cmp aimY, digY;
+    je mine;
+start:
+    mov digX, aimX;
+    mov digY, aimY;
+    mov progress, 0;
+    var hardness, [0, 9, 16, 10, 18, 5, 15, 1];
+    mov duration, hardness[item];
+mine:
+    add progress, 1;
+    mov hero.swing, 5;
+    cmp progress, duration;
+    jl done;
+    mov land.cells[aimY][aimX], AIR;
+    // Harvest a tree too if the soil supporting its trunk is removed.
+    cmp aimY, land.surface[aimX];
+    jne chips;
+    var base, aimY;
+    sub base, 1;
+    cmp land.cells[base][aimX], TREE;
+    jne chips;
+    mov land.cells[base][aimX], AIR;
+    add bag[WOOD], 3;
+chips:
+    mov flashX, aimX;
+    mov flashY, aimY;
+    mov burst, 10;
+    cmp item, TREE;
+    jne pickup;
+    add bag[WOOD], 3;
+    say!("+3 timber");
+    jmp reset;
+pickup:
+    add bag[item], 1;
+    cmp item, LAMP;
+    jne checkOre;
+    cmp aimY, DEEP;
+    jl doneLamp;
+    sub lit, 1;
+doneLamp:
+    jmp reset;
+checkOre:
+    cmp item, SPARK;
+    jne reset;
+    say!("+1 sparkstone");
+reset:
+    mov progress, 0;
+done:
+)
+
+closure craft[] (
+    cmp bag[WOOD], 1;
+    jl need;
+    cmp bag[SPARK], 1;
+    jl need;
+    sub bag[WOOD], 1;
+    sub bag[SPARK], 1;
+    add bag[LAMP], 1;
+    mov slot, LAMP;
+    say!("Lantern made! Hang at 10m+");
+    ret;
+need:
+    say!("Need 1 timber and 1 sparkstone");
+)
+
+closure place[] (
+    cmp valid, FALSE;
+    je done;
+    cmp land.cells[aimY][aimX], AIR;
+    jne done;
+    cmp bag[slot], 0;
+    jle empty;
+    cmp slot, LAMP;
+    jne block;
+    var minimum, land.surface[aimX];
+    add minimum, 1;
+    cmp aimY, minimum;
+    jl shallow;
+    cmp aimY, DEEP;
+    jge counts;
+    say!("Go deeper: lamps count at 10m+");
+    jmp build;
+counts:
+    add lit, 1;
+    cmp lit, 3;
+    jl build;
+    cmp won, TRUE;
+    je build;
+    mov won, TRUE;
+    say!("Caves awakened! Keep exploring");
+    jmp build;
+block:
+    // Preserve the recall point and the player's current space.
+    cmp aimX, 80;
+    jne body;
+    cmp aimY, 18;
+    je done;
+    cmp aimY, 19;
+    je done;
+body:
+    mov land.cells[aimY][aimX], slot;
+    var trapped, FALSE;
+    call trapped, blocked(hero.x, hero.y);
+    cmp trapped, FALSE;
+    je build;
+    mov land.cells[aimY][aimX], AIR;
+    ret;
+build:
+    mov land.cells[aimY][aimX], slot;
+    sub bag[slot], 1;
+    ret;
+shallow:
+    say!("Lanterns need an underground wall");
+    ret;
+empty:
+    say!("No blocks in this slot");
+done:
+)
+
+closure controls[] (
+    var dir, 0;
+    cmp rl.IsKeyDown(65), TRUE;
+    je left;
+    cmp rl.IsKeyDown(263), FALSE;
+    je right;
+left:
+    sub dir, 1;
+right:
+    cmp rl.IsKeyDown(68), TRUE;
+    je east;
+    cmp rl.IsKeyDown(262), FALSE;
+    je jump;
+east:
+    add dir, 1;
+jump:
+    var up, rl.IsKeyDown(32);
+    call move(dir, up);
+    cmp rl.IsKeyPressed(82), FALSE;
+    je aim;
+    call recall();
+aim:
+    call camera();
+    call mouseX, rl.GetMouseX();
+    call mouseY, rl.GetMouseY();
+    call target();
+    var key, 49;
+keys:
+    cmp rl.IsKeyPressed(key), FALSE;
+    je next;
+    sub slot, key, 48;
+next:
+    add key, 1;
+    cmp key, 53;
+    jle keys;
+    cmp rl.IsKeyPressed(67), FALSE;
+    je dig;
+    call craft();
+dig:
+    call harvest(rl.IsMouseButtonDown(0));
+    cmp rl.IsMouseButtonPressed(1), FALSE;
+    je done;
+    call place();
+done:
+)
