@@ -22,6 +22,7 @@ go run . run examples/control.asm2
 go run . run examples/stdlib.asm2
 go run . run examples/callbacks.asm2
 go run . run examples/closures.asm2
+go run . run examples/energy
 go run . stdlib
 go run . check examples/robot.asm2
 go run . transpile examples/robot.asm2 > /tmp/robot.go
@@ -39,14 +40,81 @@ statement or type definition. Only `run` executes the program.
 Go callers can use `compiler.Compile(filename, source)` from `asm2/lang/compiler`.
 It returns formatted Go bytes and an error. Source diagnostics use `*compiler.Error`.
 
+## Projects and imports
+
+Use `main.asm2` as the entry file when passing a directory. A file path
+still selects that specific file. Try the [energy project](examples/energy/main.asm2).
+
+```sh
+go run . check examples/energy
+go run . run examples/energy
+go run . transpile examples/energy > /tmp/energy.go
+```
+
+```asm2
+import "lib/battery.asm2";
+import "lib/limits.asm2";
+
+var pack, Battery{level: 60};
+call pack, boost(pack, 15);
+recharge!(pack.level, 30);
+print pack.level;  // 100
+```
+
+- Put imports at the top level. Paths are relative to the importing file and
+  must end in `.asm2`. Use `alias` for Go packages.
+- Only explicitly imported files and their dependencies join the program.
+  Dependencies run before their importers, in depth-first import order.
+  Each normalized path loads once. Missing files and cycles are errors.
+- Files share one namespace and the existing asm2 scope rules. Imported
+  top-level variables are visible to top-level code. Pass values into named
+  functions or use a closure for shared state. Avoid duplicate declarations.
+- The entry file's directory is the working directory for `run` and Go
+  dependency resolution. Standard input uses the current directory.
+- The Go API `compiler.CompileWithLoader(filename, source, readFile)` accepts
+  a custom import reader with the same signature as `os.ReadFile`.
+
+## Instruction macros
+
+A macro expands at compile time. Declare it at the top level and invoke it
+with `!` to distinguish expansion from a runtime call.
+
+```asm2
+macro cap[dst, maximum] (
+    cmp $dst, $maximum;
+    jle %%done;
+    mov $dst, $maximum;
+%%done:
+)
+
+var health, 110;
+cap!(health, 100);
+cap!(health, 90);
+print health;  // 90
+```
+
+Use `$name` for a parameter and `%%name` for a fresh label or temporary per
+expansion. Other names refer to the caller's scope. Arguments are token
+sequences, so an expression used twice can run twice. Store it in a local
+first if it must run once. Strings and comments are never substituted.
+Macros may invoke other macros. Recursive expansion is rejected. The
+compiler checks the expanded instructions in the caller and reports errors
+at the invocation or argument. See [the nested macros](examples/energy/lib/limits.asm2).
+
 ## VS Code and the language server
 
 The [VS Code extension](editors/vscode) associates `.asm2` files with asm2.
 It includes TextMate highlighting, compiler diagnostics for unsaved edits,
-completion, hover help, go-to-definition and the symbol outline. Navigation
-and completion use symbols in the current document. The extension runs the
-bundled server in trusted workspaces. Open the module folder so the Go tools
-can find your dependencies.
+completion, hover help, go-to-definition, find references and symbol search.
+Open a trusted project folder to index unopened files. Completion and
+navigation follow the import graph. Go-to-definition also opens quoted
+imports. Workspace symbol search covers all indexed projects.
+
+The server treats files without importers as entry points. It checks each
+affected entry against unsaved buffers, reports the first compiler error
+per entry and clears resolved errors. It watches file changes in the
+workspace and skips hidden directories, `vendor` and `node_modules` when
+scanning. Explicit imports can still load files outside that scan.
 
 To build and install for the current machine, use Go, Node.js 22 and the
 VS Code command-line launcher.

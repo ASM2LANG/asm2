@@ -10,6 +10,11 @@ const onig = require('vscode-oniguruma');
   });
   const grammar = await registry.loadGrammar('source.asm2');
   for (const [line, word, scope] of [
+    ['import "lib.asm2";', 'import', 'storage.modifier'],
+    ['macro cap[x] (', 'cap', 'entity.name.function'],
+    ['cap!(x);', 'cap!', 'entity.name.function.macro'],
+    ['mov $dst, 1;', '$dst', 'variable.parameter.macro'],
+    ['%%done:', '%%done', 'variable.other.local'],
     ['closure addOne[int x] (', 'addOne', 'entity.name.function'],
     ['done:', 'done', 'entity.name.label'],
     ['var x, slices.Max[[]int](nums);', 'Max', 'entity.name.function'],

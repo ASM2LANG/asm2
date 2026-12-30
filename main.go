@@ -32,7 +32,7 @@ func run(args []string) error {
 		return nil
 	}
 	if len(args) != 2 || (args[0] != "transpile" && args[0] != "run" && args[0] != "check") {
-		return fmt.Errorf("usage: asm2 <transpile|check|run> <file.asm2|-> or asm2 stdlib | lsp")
+		return fmt.Errorf("usage: asm2 <transpile|check|run> <file.asm2|directory|-> or asm2 stdlib | lsp")
 	}
 	file := args[1]
 	var input []byte
@@ -40,6 +40,9 @@ func run(args []string) error {
 	if file == "-" {
 		input, err = io.ReadAll(os.Stdin)
 	} else {
+		if st, e := os.Stat(file); e == nil && st.IsDir() {
+			file = filepath.Join(file, "main.asm2")
+		}
 		input, err = os.ReadFile(file)
 	}
 	if err != nil {
@@ -66,6 +69,7 @@ func run(args []string) error {
 		return err
 	}
 	cmd := exec.Command("go", "run", path)
+	cmd.Dir = filepath.Dir(file)
 	cmd.Stdout, cmd.Stderr, cmd.Stdin = os.Stdout, os.Stderr, os.Stdin
 	return cmd.Run()
 }

@@ -8,6 +8,8 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"text/scanner"
@@ -26,10 +28,10 @@ func (e *Error) Error() string {
 
 type value struct{ code, typ string }
 type compiler struct {
-	s          scanner.Scanner
-	kind       rune
-	tok        string
-	pos, start scanner.Position
+	lexeme
+	tokens []lexeme
+	cursor int
+	start  scanner.Position
 	*scope
 	functions  map[string]signature
 	calls      []callSite
@@ -38,13 +40,18 @@ type compiler struct {
 	structs    map[string]map[string]string
 	defs       []string
 	typeDefs   []string
-	source     string
 	defPos     []scanner.Position
 	prints     bool
 }
 
 // Compile returns formatted Go source or the first source diagnostic.
-func Compile(filename, source string) (out []byte, err error) {
+func Compile(filename, source string) ([]byte, error) {
+	return CompileWithLoader(filename, source, os.ReadFile)
+}
+
+// CompileWithLoader resolves relative imports through readFile. Editors can
+// supply an in-memory snapshot that includes unsaved files.
+func CompileWithLoader(filename, source string, readFile func(string) ([]byte, error)) (out []byte, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			if e, ok := r.(*Error); ok {
@@ -58,11 +65,12 @@ func Compile(filename, source string) (out []byte, err error) {
 		scope: newScope(), functions: map[string]signature{}, goPackages: &goImports{},
 		enums: map[string]map[string]string{}, structs: map[string]map[string]string{},
 	}
-	c.source = source
-	c.s.Init(strings.NewReader(source))
-	c.s.Filename = filename
-	c.s.Mode = scanner.GoTokens &^ scanner.ScanChars
-	c.s.Error = func(s *scanner.Scanner, msg string) { fail(s.Pos(), "%s", msg) }
+	c.tokens = projectTokens(filename, source, readFile)
+	if dir := filepath.Dir(filename); dir != "." {
+		if st, err := os.Stat(dir); err == nil && st.IsDir() {
+			c.goPackages.dir = dir
+		}
+	}
 	c.next()
 	c.block(false)
 	c.finishScope()
@@ -72,6 +80,10 @@ func Compile(filename, source string) (out []byte, err error) {
 
 func (c *compiler) block(inFunction bool) {
 	for c.kind != scanner.EOF {
+		if !inFunction && c.kind == fileBoundary {
+			c.next()
+			continue
+		}
 		if inFunction && c.tok == ")" {
 			return
 		}
@@ -191,6 +203,16 @@ func fail(p scanner.Position, f string, args ...any) {
 	panic(&Error{p.Filename, p.Line, p.Column, fmt.Sprintf(f, args...)})
 }
 func (c *compiler) next() {
+	if c.cursor >= len(c.tokens) {
+		c.kind = scanner.EOF
+		c.tok = ""
+		return
+	}
+	c.lexeme = c.tokens[c.cursor]
+	c.cursor++
+}
+
+func (c *lexer) scan() {
 	for {
 		c.kind = c.s.Scan()
 		c.pos = c.s.Position

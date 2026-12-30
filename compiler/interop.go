@@ -15,6 +15,7 @@ import (
 )
 
 type goImports struct {
+	dir     string
 	loader  types.Importer
 	known   map[string]types.Type // Go types available for method lookup
 	paths   map[string]string     // asm2 package name to import path
@@ -25,8 +26,9 @@ type goImports struct {
 var packagePath = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_.~-]*(/[a-zA-Z0-9_][a-zA-Z0-9_.~-]*)*$`)
 
 // Read export data from the caller's module, including its selected versions.
-func exportData(path string) (io.ReadCloser, error) {
+func (g *goImports) exportData(path string) (io.ReadCloser, error) {
 	cmd := exec.Command("go", "list", "-mod=readonly", "-export", "-f", "{{.Export}}", path)
+	cmd.Dir = g.dir
 	out, err := cmd.Output()
 	if e, ok := err.(*exec.ExitError); ok {
 		return nil, fmt.Errorf("go list: %s", strings.TrimSpace(string(e.Stderr)))
@@ -156,7 +158,7 @@ func (c *compiler) packagePath() string {
 func (c *compiler) goObject(path, n string) types.Object {
 	g := c.goPackages
 	if g.loader == nil {
-		g.loader = importer.ForCompiler(token.NewFileSet(), "gc", exportData)
+		g.loader = importer.ForCompiler(token.NewFileSet(), "gc", g.exportData)
 		g.aliases = map[string]string{}
 	}
 	pkg, err := g.loader.Import(path)

@@ -1,0 +1,10 @@
+import "limits.asm2";
+
+construction Battery (
+    level, int;
+)
+
+fn boost[Battery cell, int amount] -> Battery (
+    recharge!(cell.level, amount);
+    push ret, cell;
+)

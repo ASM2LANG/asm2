@@ -1,0 +1,12 @@
+// Every expansion gets its own label.
+macro cap[dst, maximum] (
+    cmp $dst, $maximum;
+    jle %%done;
+    mov $dst, $maximum;
+%%done:
+)
+
+macro recharge[dst, amount] (
+    add $dst, $amount;
+    cap!($dst, 100);
+)

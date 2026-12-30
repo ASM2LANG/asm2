@@ -67,6 +67,9 @@ func tokens(text string) []token {
 			for r := scan.Next(); r != '”' && r != '\n' && r != scanner.EOF; r = scan.Next() {
 			}
 		}
+		if s == "“" {
+			s = text[scan.Offset:scan.Pos().Offset]
+		}
 		start := advance(scan.Offset)
 		ts = append(ts, token{span{start, advance(scan.Pos().Offset)}, s, k == scanner.Ident})
 	}
@@ -74,6 +77,8 @@ func tokens(text string) []token {
 }
 
 var help = map[string]string{
+	"import":       "import \"lib/file.asm2\";   Load a relative file once.",
+	"macro":        "macro name[params] ( ... )   Use $param and %%local. Invoke with name!(args);",
 	"fn":           "fn name[type param] -> type ( ... )",
 	"closure":      "closure name[type param] -> type ( ... )  •  Capture enclosing bindings by reference.",
 	"alias":        "alias local, \"package\";",
@@ -102,6 +107,7 @@ type symbol struct {
 	kind   int
 	detail string
 	scope  int
+	uri    string
 }
 type block struct {
 	parent, depth int
@@ -122,7 +128,7 @@ func index(ts []token) ([]symbol, []int, []block) {
 	pending := map[int]int{}
 	add := func(i, kind int, detail string, scope int) {
 		if i < len(ts) && ts[i].ident {
-			syms = append(syms, symbol{ts[i], kind, detail, scope})
+			syms = append(syms, symbol{ts[i], kind, detail, scope, ""})
 		}
 	}
 	for i, t := range ts {
@@ -131,7 +137,7 @@ func index(ts []token) ([]symbol, []int, []block) {
 			current = child
 		}
 		switch t.text {
-		case "fn", "closure":
+		case "fn", "closure", "macro":
 			if at(i+2) != "[" {
 				continue
 			}
@@ -193,6 +199,15 @@ func index(ts []token) ([]symbol, []int, []block) {
 			}
 			depth--
 		default:
+			if t.ident && at(i-1) == "%" && at(i-2) == "%" {
+				if at(i+1) == ":" {
+					add(i, 20, "macro label %%"+t.text, current)
+				}
+				if at(i-3) == "var" || at(i-3) == "const" {
+					add(i, 13, "macro local %%"+t.text, current)
+				}
+				continue
+			}
 			if t.ident && at(i+1) == ":" && (i == 0 || at(i-1) == ";" || at(i-1) == "(" || at(i-1) == ")" || at(i-1) == ":") {
 				add(i, 20, "label "+t.text, current)
 			}
@@ -205,8 +220,12 @@ func index(ts []token) ([]symbol, []int, []block) {
 }
 
 func inspect(uri, text, method string, p position) any {
-	ts := tokens(text)
-	syms, scopes, blocks := index(ts)
+	return parseFile(uri, text).inspect(method, p, nil)
+}
+
+func (f *file) inspect(method string, p position, external []symbol) any {
+	uri := f.uri
+	ts, syms, scopes, blocks := f.tokens, f.syms, f.scopes, f.blocks
 	scope := 0
 	word := ""
 	for i, t := range ts {
@@ -218,7 +237,13 @@ func inspect(uri, text, method string, p position) any {
 			word = t.text
 		}
 	}
-	location := func(s symbol) object { return object{"uri": uri, "range": s.span} }
+	location := func(s symbol) object {
+		target := s.uri
+		if target == "" {
+			target = uri
+		}
+		return object{"uri": target, "range": s.span}
+	}
 	results := []object{}
 	if method == "textDocument/documentSymbol" {
 		for _, s := range syms {
@@ -245,9 +270,26 @@ func inspect(uri, text, method string, p position) any {
 		}
 		isolated = isolated || blocks[level].isolated
 	}
+	for _, s := range external {
+		if s.kind == 20 && scope != 0 {
+			continue
+		}
+		if isolated && (s.kind == 13 || s.kind == 14 || strings.HasPrefix(s.detail, "closure ")) {
+			continue
+		}
+		if _, ok := visible[s.text]; !ok {
+			visible[s.text] = s
+		}
+	}
 	switch method {
-	case "textDocument/definition":
+	case "textDocument/definition", "resolve":
 		if s, ok := visible[word]; ok {
+			if method == "resolve" {
+				if s.uri == "" {
+					s.uri = uri
+				}
+				return s
+			}
 			return location(s)
 		}
 	case "textDocument/hover":

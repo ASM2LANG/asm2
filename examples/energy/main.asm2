@@ -1,0 +1,10 @@
+import "lib/battery.asm2";
+import "lib/limits.asm2";
+
+var pack, Battery{level: 60};
+call pack, boost(pack, 15);
+print pack.level;
+recharge!(pack.level, 10);
+print pack.level;
+recharge!(pack.level, 30);
+print pack.level;

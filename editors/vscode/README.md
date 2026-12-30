@@ -1,5 +1,5 @@
 # asm2 Language
 
-Open an `.asm2` file for syntax highlighting, compiler diagnostics, completion, hover, go-to-definition and a symbol outline.
+Open an `.asm2` file for syntax highlighting, compiler diagnostics, completion, hover, go-to-definition find references and project-wide symbol search. Go-to-definition works on relative imports, functions and macros. Changes to an unsaved dependency recheck its callers.
 
-The extension includes a native asm2 language server. Open a trusted folder and put Go on your PATH to check Go package calls. The server uses the first workspace folder for Go module resolution. To use another build, set `asm2.serverPath` to its absolute path and reload the window. The extension never runs your asm2 program.
+The extension includes a native asm2 language server. Open a trusted folder and put Go on your PATH to check Go package calls. Go dependencies resolve from the asm2 entry file’s directory. To use another build, set `asm2.serverPath` to its absolute path and reload the window. The extension never runs your asm2 program.

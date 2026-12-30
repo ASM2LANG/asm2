@@ -22,21 +22,32 @@ type message struct {
 			URI, Text string
 			Version   int
 		}
-		ContentChanges []struct{ Text string }
-		Position       position
+		ContentChanges   []struct{ Text string }
+		Position         position
+		RootURI          string
+		WorkspaceFolders []struct{ URI string }
+		Changes          []struct {
+			URI  string
+			Type int
+		}
+		Query   string
+		Context struct{ IncludeDeclaration bool }
 	}
 }
 
 type document struct {
-	text    string
 	version int
-	timer   *time.Timer
 }
 type server struct {
-	out      io.Writer
-	mu       sync.Mutex
-	docs     map[string]*document
-	shutdown bool
+	out        io.Writer
+	mu         sync.Mutex
+	docs       map[string]*document
+	shutdown   bool
+	files      workspace
+	published  map[string]bool
+	checked    map[string]entryCheck
+	generation int
+	timer      *time.Timer
 }
 
 func read(r *bufio.Reader) (message, error) {
@@ -80,12 +91,13 @@ func (s *server) send(v object) error {
 
 func Serve(in io.Reader, out io.Writer) error {
 	r := bufio.NewReader(in)
-	s := &server{out: out, docs: map[string]*document{}}
+	s := &server{out: out, files: workspace{}, docs: map[string]*document{}}
 	defer func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		for _, d := range s.docs {
-			d.timer.Stop()
+		s.shutdown = true
+		if s.timer != nil {
+			s.timer.Stop()
 		}
 		s.docs = nil
 	}()
@@ -116,11 +128,39 @@ func (s *server) handle(m message) error {
 	var result any
 	switch m.Method {
 	case "initialize":
+		if len(m.Params.WorkspaceFolders) == 0 {
+			s.files.scan(m.Params.RootURI)
+		}
+		for _, folder := range m.Params.WorkspaceFolders {
+			s.files.scan(folder.URI)
+		}
+		s.files.resolve()
 		result = object{"capabilities": object{
-			"positionEncoding": "utf-16", "textDocumentSync": 1,
+			"referencesProvider": true, "workspaceSymbolProvider": true, "positionEncoding": "utf-16", "textDocumentSync": 1,
 			"hoverProvider": true, "definitionProvider": true, "documentSymbolProvider": true,
 			"completionProvider": object{"triggerCharacters": []string{"@"}},
 		}, "serverInfo": object{"name": "asm2"}}
+	case "initialized":
+		if len(s.files) > 0 {
+			s.schedule()
+		}
+	case "textDocument/references":
+		result = s.files.references(uri, m.Params.Position, m.Params.Context.IncludeDeclaration)
+	case "workspace/symbol":
+		result = s.files.symbols(m.Params.Query)
+	case "workspace/didChangeWatchedFiles":
+		for _, event := range m.Params.Changes {
+			if s.docs[event.URI] != nil {
+				continue
+			}
+			path := filePath(event.URI)
+			if event.Type == 3 {
+				delete(s.files, path)
+			} else {
+				s.files.disk(path)
+			}
+		}
+		s.schedule()
 	case "shutdown":
 		s.shutdown = true
 	case "textDocument/didOpen", "textDocument/didChange":
@@ -132,31 +172,22 @@ func (s *server) handle(m message) error {
 			}
 			text = changes[len(changes)-1].Text
 		}
-		if d != nil {
-			d.timer.Stop()
-		}
-		next := &document{text: text, version: td.Version}
-		s.docs[uri] = next
-		next.timer = time.AfterFunc(180*time.Millisecond, func() {
-			diagnostics := check(uri, text)
-			s.mu.Lock()
-			defer s.mu.Unlock()
-			// A check may finish after a subsequent edit or close.
-			if s.docs[uri] == next && !s.shutdown {
-				s.publish(uri, next.version, diagnostics)
-			}
-		})
+		s.docs[uri] = &document{version: td.Version}
+		s.files[filePath(uri)] = parseFile(uri, text)
+		s.schedule()
 		return nil
 	case "textDocument/didClose":
 		if d != nil {
-			d.timer.Stop()
 			delete(s.docs, uri)
-			return s.publish(uri, d.version, []object{})
+			delete(s.published, uri)
+			s.files.disk(filePath(uri))
+			s.schedule()
+			return s.publish(uri, []object{})
 		}
 		return nil
 	case "textDocument/hover", "textDocument/definition", "textDocument/documentSymbol", "textDocument/completion":
 		if d != nil {
-			result = inspect(uri, d.text, m.Method, m.Params.Position)
+			result = s.files.query(uri, m.Method, m.Params.Position)
 		}
 	default:
 		if m.ID == nil {
@@ -170,12 +201,19 @@ func (s *server) handle(m message) error {
 	return s.send(object{"id": m.ID, "result": result})
 }
 
-func (s *server) publish(uri string, version int, diags []object) error {
-	return s.send(object{"method": "textDocument/publishDiagnostics", "params": object{"uri": uri, "version": version, "diagnostics": diags}})
+func (s *server) publish(uri string, diags []object) error {
+	params := object{"uri": uri, "diagnostics": diags}
+	if d := s.docs[uri]; d != nil {
+		params["version"] = d.version
+	}
+	return s.send(object{"method": "textDocument/publishDiagnostics", "params": params})
 }
 
 func check(uri, text string) []object {
 	_, err := compiler.Compile(uri, text)
+	return diagnostic(text, err)
+}
+func diagnostic(text string, err error) []object {
 	if err == nil {
 		return []object{}
 	}

@@ -81,10 +81,7 @@ func (c *compiler) callback(n string, p scanner.Position) value {
 		// Only forward references need a header lookup. Use the same scanner and
 		// parameter parser so comments, quoted strings and types follow asm2 rules.
 		scan := &compiler{scope: newScope(), structs: c.structs, enums: c.enums, goPackages: c.goPackages, start: p}
-		scan.s.Init(strings.NewReader(c.source))
-		scan.s.Filename = p.Filename
-		scan.s.Mode = c.s.Mode
-		scan.s.Error = c.s.Error
+		scan.tokens = c.tokens
 		scan.next()
 		for scan.kind != scanner.EOF {
 			if !scan.take("fn") {

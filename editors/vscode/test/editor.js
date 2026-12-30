@@ -1,6 +1,8 @@
 const vscode = require('vscode');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
 async function waitFor(fn) {
     for (let i = 0; i < 100; i++) {
         const value = await fn();
@@ -29,6 +31,32 @@ exports.run = async function() {
     await vscode.workspace.applyEdit(edit);
     await waitFor(()=>!errors().length);
     await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
+    // A change to a dependency must invalidate the importing document.
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'asm2-editor-'));
+    const lib = path.join(folder, 'math.asm2');
+    const entry = path.join(folder, 'main.asm2');
+    fs.writeFileSync(lib, 'macro bump[x] (add $x, 1; )');
+    fs.writeFileSync(entry, 'import "math.asm2";\nvar x, 1;\nbump!(x);');
+    const main = await vscode.workspace.openTextDocument(entry);
+    await vscode.window.showTextDocument(main);
+    assert.equal(main.languageId, 'asm2');
+    const target = new vscode.Position(2, 1);
+    const [definition] = await vscode.commands.executeCommand('vscode.executeDefinitionProvider', main.uri, target);
+    assert.equal(definition.uri.fsPath, lib);
+    const helper = await vscode.workspace.openTextDocument(lib);
+    const change = async text => {
+        const edit = new vscode.WorkspaceEdit();
+        edit.replace(helper.uri, helper.lineAt(0).range, text);
+        await vscode.workspace.applyEdit(edit);
+    };
+    const mainErrors = () => vscode.languages.getDiagnostics(main.uri).filter(d => d.source === 'asm2');
+    await change('macro bump[x, y] (add $x, $y;)');
+    await waitFor(() => mainErrors().some(e => e.message.includes('expects 2')));
+    await change(fs.readFileSync(lib, 'utf8'));
+    await waitFor(() => mainErrors().length === 0);
+    await vscode.window.showTextDocument(helper);
+    await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
+    await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
     if (process.env.ASM2_TEST_RESULT) fs.writeFileSync(process.env.ASM2_TEST_RESULT, 'passed');
     console.log('asm2 VS Code tests passed');
 };
