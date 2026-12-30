@@ -1,0 +1,13 @@
+keyword trim, [%dst, %s] (
+    var %dst, strings.TrimSpace(%s);
+)
+
+keyword words, [%dst, %s] (
+    var %dst, strings.Fields(%s);
+)
+
+keyword normalize, [%dst, %s] (
+    words %%parts, %s;
+    collect %%lower, %%part in %%parts -> strings.ToLower(%%part);
+    var %dst, strings.Join(%%lower, " ");
+)

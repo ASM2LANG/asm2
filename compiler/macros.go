@@ -6,23 +6,37 @@ import (
 )
 
 type macro struct {
-	lisp   bool
-	params map[string]int
-	body   []lexeme
+	lisp, keyword bool
+	params        map[string]int
+	body          []lexeme
 }
 
 func (p *project) define(c *compiler) {
 	pos := c.pos
+	keyword := c.tok == "keyword"
 	lisp := c.tok == "defmacro"
 	c.next()
 	name := c.ident()
 	if _, ok := p.macros[name]; ok {
 		fail(pos, "duplicate macro %q", name)
 	}
-	m := macro{lisp: lisp, params: map[string]int{}}
+	if keyword {
+		if _, ok := fileOps[name]; ok {
+			fail(pos, "cannot redefine instruction %q", name)
+		}
+		switch name {
+		case "keyword", "macro", "defmacro", "import", "alias", "var", "const", "construction", "enum", "fn", "closure", "call", "call_from_go", "push", "ret", "jmp", "cmp", "je", "jne", "jl", "jle", "jg", "jge", "mov", "add", "sub", "mul", "div", "mod", "print", "say", "repeat", "collect", "match", "case", "reject", "embed", "token", "ifparse", "then_do", "parse", "try":
+			fail(pos, "cannot redefine instruction %q", name)
+		}
+		c.expect(",")
+	}
+	m := macro{keyword: keyword, lisp: lisp, params: map[string]int{}}
 	c.expect("[")
 	if !c.take("]") {
 		for {
+			if keyword {
+				c.expect("%")
+			}
 			param := c.ident()
 			if _, ok := m.params[param]; ok {
 				fail(pos, "duplicate macro parameter %q", param)
@@ -53,6 +67,13 @@ func (p *project) define(c *compiler) {
 	}
 	c.take(";")
 	for i, t := range m.body {
+		if keyword && t.tok == "%" && (i == 0 || m.body[i-1].tok != "%") && i+1 < len(m.body) && m.body[i+1].kind == scanner.Ident {
+			if _, ok := m.params[m.body[i+1].tok]; !ok {
+				fail(t.pos, "unknown keyword parameter %%%s", m.body[i+1].tok)
+			}
+			m.body[i].tok = "$"
+			continue
+		}
 		if t.tok == "$" {
 			if lisp {
 				fail(t.pos, "use (unquote parameter) in defmacro")
@@ -78,22 +99,29 @@ func (p *project) define(c *compiler) {
 
 // Only split on commas at argument depth zero. Arrays, Go calls and
 // construction literals are passed as intact token sequences.
-func macroArgs(ts []lexeme) ([][]lexeme, int) {
+func macroArgs(ts []lexeme, keyword bool) ([][]lexeme, int) {
 	pos := ts[0].pos
-	if len(ts) < 3 || ts[2].tok != "(" {
+	if !keyword && (len(ts) < 3 || ts[2].tok != "(") {
 		fail(pos, "expected ( after macro name!")
 	}
 	var args [][]lexeme
 	start, depth := 3, 0
+	end := ")"
+	if keyword {
+		start, end = 1, ";"
+	}
 	for i := start; i < len(ts); i++ {
 		t := ts[i].tok
-		if depth == 0 && (t == "," || t == ")") {
+		if depth == 0 && (t == "," || t == end) {
 			if i > start {
 				args = append(args, ts[start:i])
 			} else if t == "," || len(args) > 0 {
 				fail(pos, "empty macro argument")
 			}
-			if t == ")" {
+			if t == end {
+				if keyword {
+					return args, i + 1
+				}
 				if i+1 >= len(ts) || ts[i+1].tok != ";" {
 					fail(pos, "expected ; after macro invocation")
 				}
@@ -107,14 +135,61 @@ func macroArgs(ts []lexeme) ([][]lexeme, int) {
 			depth++
 		case ")", "]", "}":
 			depth--
+			if depth < 0 {
+				fail(pos, "expected ; after invocation")
+			}
 		case ";":
 			if depth <= 0 {
 				fail(pos, "unexpected ; in macro argument")
 			}
 		}
 	}
+	if keyword {
+		fail(pos, "expected ; after keyword invocation")
+	}
 	fail(pos, "unterminated macro invocation")
 	return nil, 0
+}
+
+// Bare keywords only expand as instructions. In particular, leave names
+// inside ordinary argument lists, field access, labels and declarations alone.
+func (p *project) instruction(ts []lexeme) bool {
+	if len(ts) < 2 {
+		return false
+	}
+	switch ts[1].tok {
+	case ":", ",", ")", "!":
+		return false
+	}
+	if len(p.output) == 0 {
+		return true
+	}
+	prev := p.output[len(p.output)-1]
+	if prev.kind == fileBoundary {
+		return true
+	}
+	switch prev.tok {
+	case ";", ")":
+		return true
+	case "(", ":":
+		depth := 0
+		for _, t := range ts[1:] {
+			switch t.tok {
+			case "(", "[", "{":
+				depth++
+			case ")", "]", "}":
+				if depth == 0 {
+					return false
+				}
+				depth--
+			case ";":
+				if depth == 0 {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 func (p *project) expand(ts []lexeme, active map[string]bool) {
@@ -124,20 +199,24 @@ func (p *project) expand(ts []lexeme, active map[string]bool) {
 			ts = ts[p.embed(ts, active):]
 			continue
 		}
-		if len(ts) < 2 || call.kind != scanner.Ident || ts[1].tok != "!" {
+		m, ok := p.macros[call.tok]
+		bare := m.keyword && p.instruction(ts)
+		if !bare && (len(ts) < 2 || call.kind != scanner.Ident || ts[1].tok != "!") {
 			p.output = append(p.output, call)
 			ts = ts[1:]
 			continue
 		}
-		m, ok := p.macros[call.tok]
 		if !ok {
 			fail(call.pos, "unknown macro %q", call.tok)
 		}
 		if active[call.tok] || len(active) >= 64 {
 			fail(call.pos, "recursive or excessively deep macro expansion of %q", call.tok)
 		}
-		args, consumed := macroArgs(ts)
+		args, consumed := macroArgs(ts, bare)
 		if len(args) != len(m.params) {
+			if bare {
+				fail(call.pos, "%s expects %d operands, got %d", call.tok, len(m.params), len(args))
+			}
 			fail(call.pos, "%s! expects %d arguments, got %d", call.tok, len(m.params), len(args))
 		}
 		p.expansion++

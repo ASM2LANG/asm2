@@ -1,6 +1,8 @@
 # asm2 Language
 
-Version 0.7 recognizes generic type registers such as `%T`, inline Go selectors such as `{rl}.InitWindow`, and package-level Go blocks ending in `, declare;`.
+Version 0.8 adds highlighting and completion for `collect`, `match`, `case` and `keyword`. Import `"std/list"`, `"std/math"` or `"std/text"` to see their instructions in completion.
+
+The editor recognizes generic type registers such as `%T`, inline Go selectors such as `{rl}.InitWindow`, and package-level Go blocks ending in `, declare;`.
 
 Open an `.ink` file for Ink syntax highlighting and live syntax and type diagnostics. asm2 also recognizes `token`, `lex`, `staticly_analyze` with custom analysis passes, `reject`, `say`, `repeat`, `embed` and inline Go blocks.
 

@@ -107,7 +107,7 @@ func (c *compiler) block(inFunction bool) {
 			fail(c.start, "definitions must be at top level")
 		}
 		// A dot after cmp or print can introduce an atom.
-		implicit := op != "cmp" && op != "print" && op != "say" && op != "ifparse"
+		implicit := op != "match" && op != "cmp" && op != "print" && op != "say" && op != "ifparse"
 		if kind == scanner.Ident && c.tok == "." && (implicit || c.goPackages.paths[op] != "") {
 			var code string
 			if c.symbols[op] != "" {
@@ -121,6 +121,10 @@ func (c *compiler) block(inFunction bool) {
 			continue
 		}
 		switch op {
+		case "match":
+			c.matchBlock()
+		case "collect":
+			c.collect()
 		case "repeat":
 			c.repeatBlock()
 		case "reject":
@@ -190,7 +194,7 @@ func (c *compiler) block(inFunction bool) {
 			c.definition(op)
 		case "print", "say":
 			c.say()
-		case "mov", "add", "sub", "mul", "div":
+		case "mov", "add", "sub", "mul", "div", "mod":
 			c.assignment(op)
 		default:
 			if _, ok := fileOps[op]; ok || op == "try" {
@@ -202,7 +206,7 @@ func (c *compiler) block(inFunction bool) {
 	}
 }
 
-var arithmetic = map[string]string{"add": "+", "sub": "-", "mul": "*", "div": "/"}
+var arithmetic = map[string]string{"add": "+", "sub": "-", "mul": "*", "div": "/", "mod": "%"}
 
 func (c *compiler) assignment(op string) {
 	dest := c.reference()

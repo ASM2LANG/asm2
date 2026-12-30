@@ -93,6 +93,110 @@ print pack.level;  // 100
 - The Go API `compiler.CompileWithLoader(filename, source, readFile)` accepts
   a custom import reader with the same signature as `os.ReadFile`.
 
+## List comprehensions
+
+`collect` declares a new typed slice. Put the destination first, followed by
+the iterator and input, optional comparisons, and an optional projection.
+
+```asm2
+var nums, [-2, 0, 1, 2, 3, 4];
+collect positives, x in nums, jg 0;
+collect squares, x in nums, jg 0 -> mul x, x;
+collect even, x in nums, cmp mod x, 2, je 0 -> mul x, x;
+say positives;  // [1 2 3 4]
+say squares;    // [1 4 9 16]
+say even;       // [4 0 4 16]
+```
+
+The source array or slice is evaluated once. The iterator is local to the
+instruction. Comparisons use `je`, `jne`, `jl`, `jle`, `jg` and `jge`.
+Separate multiple tests with commas. They run left to right and stop on
+the first failure. By default they compare the current element. Use
+`cmp value, je target` to compare a computed value instead.
+
+After `->` use an operand, a Go expression supported by asm2, a binary
+instruction (`add`, `sub`, `mul`, `div`, `mod`), or an asm2 function such
+as `-> call double[int](x)`. Generic projections require explicit type
+arguments. Omit the arrow to keep the selected elements unchanged.
+The integer remainder instruction also works alone as `mod dst, x, 2;`.
+
+## Pattern matching
+
+`match` evaluates the subject once and runs the first matching case.
+Comma-separated alternatives share a body. An optional final `_` handles
+everything else. Without it an unmatched value skips the block.
+
+```asm2
+match 7 (
+    case 0, 1 (say "small";)
+    case jg 5 (say "large";)
+    case _ (say "other";)
+)
+
+construction Entry(tag, atom; data, [2]int;)
+var e, Entry{tag:.ok, data:[1, 5]};
+match e (
+    case {tag:.ok, data:[_, jg 4]} (say "accepted";)
+    case {tag:.error} (say "error";)
+    case _ (say "ignored";)
+)
+```
+
+Sequence patterns require an exact length. Use `[]` for an empty slice.
+Field patterns test only the named construction fields. Both forms nest
+and accept `_` for an ignored value. Like `repeat`, case bodies share
+the surrounding asm2 variable scope.
+
+## Custom keywords
+
+Define a top-level instruction using `keyword`. Its operands are syntax
+fragments, so an array literal, a construction or a nested Go call can
+each be passed as one operand.
+
+```asm2
+keyword pos, [%s] (
+    collect %%result, %%x in %s, jg 0;
+    say %%result;
+)
+
+pos [-2, 3, 0, 4];
+var values, [8, -1];
+pos values;
+```
+
+Use `%s` to substitute an operand and `%%name` for a fresh local per
+expansion. The brackets list parameters. The body determines which operand
+types are valid. Each use substitutes the original syntax, so store a
+side-effecting operand in a local to evaluate it once. Keywords may invoke
+other keywords and macros. Recursion and redefinition of instructions are
+rejected. Definitions are shared through ordinary asm2 imports.
+
+## Built-in asm2 modules
+
+Each module is written in asm2 and embedded in the compiler. Import only
+the ones you need. Each instruction declares its first operand as a new
+destination. The list operations leave the source unchanged.
+
+| Import | Instructions |
+| --- | --- |
+| [`"std/list"`](compiler/std/list.asm2) | `copylist dst, xs;`, `sorted dst, xs;`, `unique dst, xs;` (sorted distinct values) |
+| [`"std/math"`](compiler/std/math.asm2) | `square dst, x;`, `squares dst, xs;`, `clamp dst, x, lo, hi;` |
+| [`"std/text"`](compiler/std/text.asm2) | `trim dst, s;`, `words dst, s;`, `normalize dst, s;` (lowercase with single spaces) |
+
+```asm2
+import "std/list";
+import "std/math";
+import "std/text";
+
+squares powers, [3, -2, 2];
+unique scores, powers;
+normalize title, "  ASm2   List   Demo  ";
+say title, scores; // asm2 list demo [4 9]
+```
+
+Run [the complete example](examples/collections.asm2) with
+`go run . run examples/collections.asm2`.
+
 ## Instruction macros
 
 A macro expands at compile time. Declare it at the top level and invoke it

@@ -1,0 +1,31 @@
+import "std/list";
+import "std/math";
+import "std/text";
+
+keyword pos, [%s] (
+    collect %%positive, %%x in %s, jg 0;
+    say %%positive;
+)
+
+var nums, [-2, 3, 1, 0, 3];
+pos nums;
+pos [0, 8, -7, 4];
+
+collect powers, x in nums, jg 0 -> mul x, x;
+unique scores, powers;
+say scores;
+match scores (
+    case [] (say "no scores";)
+    case [1, jge 9] (say "pair";)
+    case _ (say "other";)
+)
+
+clamp level, scores[1], 0, 5;
+match level (
+    case 0, 1 (say "starting";)
+    case jge 5 (say "complete";)
+    case _ (say "playing";)
+)
+
+normalize title, "  ASm2   List   Demo  ";
+say title;

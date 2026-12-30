@@ -26,7 +26,7 @@ exports.run = async function() {
     assert.equal(defs[0].range.start.line, 0);
     assert((await query('Hover', pos)).length);
     const completions = (await query('CompletionItem', new vscode.Position(2,0))).items;
-    for (const word of ['closure','tokenize','ifparse','then_do','token','lex','staticly_analyze','embed','repeat','say','reject','declare','ordered']) {
+    for (const word of ['closure','tokenize','ifparse','then_do','token','lex','staticly_analyze','embed','repeat','say','reject','declare','ordered','keyword','collect','match','case']) {
         assert(completions.some(item=>item.label===word));
     }
     const edit = new vscode.WorkspaceEdit();

@@ -103,6 +103,15 @@ func (p *project) load(filename, source string) {
 			case "import":
 				pos := c.pos
 				c.next()
+				if path, src, ok := StandardModule(c.tok); ok {
+					c.next()
+					c.expect(";")
+					key := "builtin:" + path
+					if !p.visited[key] {
+						p.load(key, src)
+					}
+					continue
+				}
 				path, err := ImportPath(filename, c.tok)
 				if err != nil {
 					fail(c.pos, "%v", err)
@@ -123,7 +132,10 @@ func (p *project) load(filename, source string) {
 					p.load(path, string(data))
 				}
 				continue
-			case "macro", "defmacro":
+			case "macro", "defmacro", "keyword":
+				if c.tok == "keyword" && c.tokens[c.cursor].tok == "!" {
+					break
+				}
 				p.define(&c)
 				continue
 			}

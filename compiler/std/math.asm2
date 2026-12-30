@@ -1,0 +1,16 @@
+keyword square, [%dst, %x] (
+    var %dst, %x;
+    mul %dst, %dst;
+)
+
+keyword squares, [%dst, %src] (
+    collect %dst, %%x in %src -> mul %%x, %%x;
+)
+
+keyword clamp, [%dst, %x, %lo, %hi] (
+    var %dst, %x;
+    match %dst (
+        case jl %lo (mov %dst, %lo;)
+        case jg %hi (mov %dst, %hi;)
+    )
+)

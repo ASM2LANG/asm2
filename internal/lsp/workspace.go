@@ -65,7 +65,17 @@ func parseFile(uri, text string) *file {
 	}
 	for i, t := range ts {
 		if t.text == "import" && i+1 < len(ts) {
-			if path, err := compiler.ImportPath(filePath(uri), ts[i+1].text); err == nil {
+			if _, src, ok := compiler.StandardModule(ts[i+1].text); ok {
+				syms, _, _ := index(tokens(src))
+				for _, s := range syms {
+					if s.scope == 0 && s.kind == 12 {
+						s.span = ts[i+1].span
+						s.uri = uri
+						f.syms = append(f.syms, s)
+						f.exports = append(f.exports, s)
+					}
+				}
+			} else if path, err := compiler.ImportPath(filePath(uri), ts[i+1].text); err == nil {
 				f.imports = append(f.imports, dependency{path, ts[i+1].span})
 			}
 		}

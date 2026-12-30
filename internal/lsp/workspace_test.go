@@ -70,3 +70,22 @@ func TestWorkspace(t *testing.T) {
 		t.Fatal(r)
 	}
 }
+
+func TestKeywordCompletion(t *testing.T) {
+	uri := fileURI(filepath.Join(t.TempDir(), "main.asm2"))
+	f := parseFile(uri, `import "std/list";
+keyword pos, [%s] (say %s;)
+collect xs, i in [1,2];
+pos xs;`)
+	items := f.inspect("textDocument/completion", position{3, 0}, nil).([]object)
+	want := map[string]bool{"pos": true, "sorted": true, "xs": true}
+	for _, item := range items {
+		delete(want, item["label"].(string))
+	}
+	if len(want) > 0 {
+		t.Fatalf("missing %v", want)
+	}
+	if f.inspect("textDocument/definition", position{3, 1}, nil) == nil {
+		t.Fatal("missing keyword definition")
+	}
+}

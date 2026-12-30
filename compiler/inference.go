@@ -73,8 +73,13 @@ func acceptsSlice(t types.Type) bool {
 }
 
 func (c *compiler) callback(n string, p scanner.Position) value {
+	v, _ := c.callable(n, p)
+	return v
+}
+
+func (c *compiler) callable(n string, p scanner.Position) (value, string) {
 	if sig, ok := c.closures[n]; ok {
-		return value{name(n), sig.goType()}
+		return value{name(n), sig.goType()}, sig.result
 	}
 	sig, ok := c.functions[n]
 	if !ok {
@@ -107,7 +112,7 @@ func (c *compiler) callback(n string, p scanner.Position) value {
 		args := c.typeArguments()
 		replace := sig.registers.bind(args, p)
 		target += "[" + strings.Join(args, ",") + "]"
-		return value{target, replace(sig.goType())}
+		return value{target, replace(sig.goType())}, replace(sig.result)
 	}
-	return value{target, sig.goType()}
+	return value{target, sig.goType()}, sig.result
 }

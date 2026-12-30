@@ -23,7 +23,7 @@ type scope struct {
 	bodyPos         []scanner.Position
 	result          string
 	pushed          bool
-	hasRepeat       bool
+	hoistLocals     bool
 }
 
 type jump struct {
@@ -66,8 +66,8 @@ func (c *compiler) finishScope() {
 	}
 	// Go forbids jumps over variable declarations. Reserve the storage at
 	// entry but run each initializer only when execution reaches its line.
-	// Loops also share their surrounding asm2 variable scope.
-	if (len(c.jumps) > 0 || c.hasRepeat) && len(c.locals) > 0 {
+	// Loops and match arms also share their surrounding asm2 variable scope.
+	if (len(c.jumps) > 0 || c.hoistLocals) && len(c.locals) > 0 {
 		var declarations []string
 		var positions []scanner.Position
 		for _, v := range c.locals {

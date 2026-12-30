@@ -1,0 +1,14 @@
+// All three instructions create a new slice and leave the input alone.
+keyword copylist, [%dst, %src] (
+    collect %dst, %%x in %src;
+)
+
+keyword sorted, [%dst, %src] (
+    copylist %dst, %src;
+    slices.Sort(%dst);
+)
+
+keyword unique, [%dst, %src] (
+    sorted %%ordered, %src;
+    var %dst, slices.Compact(%%ordered);
+)

@@ -31,7 +31,7 @@ func (c *compiler) repeatBlock() {
 		c.take(",")
 		c.expect("(")
 	}
-	c.hasRepeat = true
+	c.hoistLocals = true
 	id := fmt.Sprintf("asmRepeat%d", c.cursor)
 	decl := "var " + id + " int"
 	assign := id + " = " + n.code

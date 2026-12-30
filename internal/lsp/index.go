@@ -102,6 +102,11 @@ var help = map[string]string{
 	"lex":              "lex tokens, source, filename, rule, ...;   Scan text with custom token rules.",
 	"staticly_analyze": "staticly_analyze result, tokens, @parse, @check;   Chain Document passes. Omit passes for Ink.",
 	"reject":           "reject token, message;   Stop analysis at the token location.",
+	"mod":              "mod dst, a, b;   Store the integer remainder.",
+	"collect":          "collect dst, x in items, jg 0 -> mul x, x;   Create a filtered slice.",
+	"match":            "match value ( case 0 (...) case jg 0 (...) case _ (...) )",
+	"case":             "case pattern, alternative ( instructions )",
+	"keyword":          "keyword name, [%arg] ( ... )   Use %arg and %%local. Invoke with name operand;",
 	"repeat":           "repeat count ( ... )   or   repeat count -> value;",
 	"say":              "say value, ...;   Print a line.",
 	"embed":            "embed \"say 42;\";   Insert literal asm2 instructions at compile time.",
@@ -184,8 +189,14 @@ func index(ts []token) ([]symbol, []int, []block) {
 			current = child
 		}
 		switch t.text {
-		case "fn", "closure", "macro", "defmacro":
-			if at(i+2) != "[" {
+		case "collect":
+			add(i+1, 13, "collected slice "+at(i+1), current)
+		case "fn", "closure", "macro", "defmacro", "keyword":
+			start := i + 2
+			if t.text == "keyword" {
+				start++
+			}
+			if at(start) != "[" {
 				continue
 			}
 			child := len(blocks)
@@ -194,7 +205,7 @@ func index(ts []token) ([]symbol, []int, []block) {
 				parent = 0
 			}
 			blocks = append(blocks, block{parent, depth + 1, t.text == "fn"})
-			j := i + 3
+			j := start + 1
 			if t.text == "fn" && at(j) == "%" {
 				for j < len(ts) && at(j) != "]" {
 					if at(j) == "%" {
