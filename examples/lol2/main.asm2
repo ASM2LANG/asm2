@@ -32,7 +32,9 @@ play:
 render_frame:
   rl.BeginDrawing();
   rl.ClearBackground(plum);
-
+  say 10;
+  var z,0;
+  repeat 1000 -> 1000;
   cmp rl.IsKeyDown(rl.KeyA), TRUE;
   je move_player;
 
