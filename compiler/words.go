@@ -89,6 +89,7 @@ func (c *compiler) customToken() {
 	c.emit("_ = " + name(n))
 }
 
+//go:generate go run ./internal/genink
 //go:embed analysis_runtime.go
 var analysisSource string
 
@@ -104,7 +105,7 @@ func CheckInk(file, source string) error {
 	output := asmCustomToken("say", "print", file, 1, 1, 0)
 	err := asmLex(&stream, source, file, output)
 	if err == nil {
-		err = asmAnalyze(&program, stream)
+		err = asmAnalyze(&program, stream, asmInkParse, asmInkCheck)
 	}
 	if e, ok := err.(*asmParseError); ok {
 		return &Error{file, e.pos.Line, e.pos.Column, e.msg}

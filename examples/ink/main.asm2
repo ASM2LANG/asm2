@@ -1,3 +1,4 @@
+import "grammar.asm2";
 import "machine.asm2";
 alias system, "os";
 
@@ -26,7 +27,7 @@ var tokens, Document{};
 var program, Document{};
 readfile source, path;
 lex tokens, source, path, say;
-staticly_analyze program, tokens;
+staticly_analyze program, tokens, @inkParse, @inkCheck;
 cmp checkOnly, TRUE;
 je done;
 call execute(program);

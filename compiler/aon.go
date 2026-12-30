@@ -378,9 +378,26 @@ func asmFile(op string, dst any, args ...any) error {
 	}
 	return nil
 }
+
+// Let a surrounding analysis pass return a failed document operation
+// through try. Unhandled errors still terminate the generated program.
+type asmFault struct{ error }
+
+func asmReport() {
+	switch r := recover().(type) {
+	case nil:
+		return
+	case asmFault:
+		asmFmt.Fprintln(asmOS.Stderr, r.error)
+	case *asmParseError:
+		asmFmt.Fprintln(asmOS.Stderr, r)
+	default:
+		panic(r)
+	}
+	asmOS.Exit(1)
+}
 func asmMust(err error) {
 	if err != nil {
-		asmFmt.Fprintln(asmOS.Stderr, err)
-		asmOS.Exit(1)
+		panic(asmFault{err})
 	}
 }

@@ -92,6 +92,19 @@ func (c *compiler) fileOp(op string) {
 			args = append(args, v.code)
 		}
 	}
+	if op == "staticly_analyze" {
+		for c.take(",") {
+			v := c.expr()
+			if v.typ != "func(asmDocument) asmDocument" {
+				fail(c.start, "analysis pass requires fn [Document] -> Document")
+			}
+			args = append(args, v.code)
+		}
+		if len(args) == 3 {
+			c.defaultInk = true
+			args = append(args, "asmInkParse", "asmInkCheck")
+		}
+	}
 	for spec.path && c.take(",") {
 		v := c.expr()
 		if v.typ != "string" && v.typ != "int" {
@@ -108,7 +121,7 @@ func (c *compiler) fileOp(op string) {
 		call = "asmLex(" + strings.Join(args[1:], ",") + ")"
 	}
 	if op == "staticly_analyze" {
-		c.words, c.analysis = true, true
+		c.words = true
 		call = "asmAnalyze(" + strings.Join(args[1:], ",") + ")"
 	}
 	if catch != "" {

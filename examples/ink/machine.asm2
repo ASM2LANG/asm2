@@ -208,19 +208,19 @@ output:
     je showText;
     cmp a.i, 0;
     je showFalse;
-    print TRUE;
+    say TRUE;
     jmp fetch;
 showFalse:
-    print FALSE;
+    say FALSE;
     jmp fetch;
 showInt:
-    print a.i;
+    say a.i;
     jmp fetch;
 showFloat:
-    print a.f;
+    say a.f;
     jmp fetch;
 showText:
-    print a.s;
+    say a.s;
     jmp fetch;
 overflow:
     mov problem, "stack limit exceeded";

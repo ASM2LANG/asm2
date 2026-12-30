@@ -266,10 +266,92 @@ print n; // 10
   and produces a typed instruction list without executing it. Token names
   such as `say`, `let` and `while` can define alternative keyword spellings.
   Other custom kinds use the original lexical kind during analysis.
-  For a different grammar, use `lex` with your own `ifparse` rules.
+  For a different grammar, pass your own callbacks as shown below.
 - Prefix either operation with `try err,` to handle errors. A failed
   operation preserves its destination. Use `asm2 check file.ink` or
   `compiler.CheckInk(file, source)` to check a file with the demo dialect.
+
+## Writing your own analyzer
+
+`staticly_analyze` runs one or more ordinary asm2 functions or closures.
+Each pass accepts one Document and returns a Document. The first gets
+a copy of the token list, and each later pass gets the preceding result.
+You decide how to represent a syntax tree, a symbol table or a checked
+program. Only the final successful result replaces the destination.
+
+```asm2
+fn parseSize[Document input] -> Document (
+    var t, Document{};
+    get t, input, 0;
+    ifparse "size", .any, .eof, at, input, 0; then_do parsed;
+    reject t, "expected size followed by a value";
+parsed:
+    get t, input, 1;
+    push ret, t;
+)
+
+fn checkSize[Document t] -> Document (
+    var kind, .word;
+    get kind, t, "kind";
+    cmp kind, .integer;
+    je valid;
+    reject t, "size requires an integer";
+valid:
+    push ret, t;
+)
+
+var words, Document{};
+var size, Document{};
+var err, nil;
+lex words, "size 12", "layout.txt";
+try err, staticly_analyze size, words, @parseSize, @checkSize;
+cmp err, nil;
+jne failed;
+var text, "";
+get text, size, "text";
+say text;
+jmp done;
+failed:
+say err;
+done:
+```
+
+Changing the input to `size small` reports
+`layout.txt:1:6: size requires an integer`. Use `reject token, message;`
+to stop the pipeline with a positioned error. A failed document operation
+also stops the pass unless handled with its own `try`. Passes are ordinary
+program code. Changes to captured variables and external files persist.
+
+The two-operand form still selects Ink for compatibility. Custom passes
+replace the entire Ink pipeline. Try `go run . run examples/chant` for
+[a separate grammar and checker](examples/chant/main.asm2), or read
+[Ink's grammar and type rules](examples/ink/grammar.asm2).
+
+## Output, repetition and embedded instructions
+
+```asm2
+var n, 3;
+var total, 0;
+embed """
+repeat n (
+    add total, 2;
+    say "total", total;
+)
+""";
+repeat 2 -> "done";
+```
+
+- `say` prints its operands on one line, like `print`.
+- `repeat count ( instructions )` evaluates an integer count once at
+  runtime. A nonpositive count skips the body. Loops can nest.
+  `repeat n -> value;` prints the value on each iteration. The Lisp
+  macro form `(repeat n syntax)` still expands during compilation.
+- `embed` inserts **literal asm2 instructions at compile time**. Use
+  double quotes, backticks or triple quotes. For example,
+  `embed "add total, 1;";` updates the caller's variable. The inserted
+  instructions can call project macros and undergo ordinary compiler
+  checks. Runtime strings, input files and variables cannot supply code.
+  Use triple quotes followed by `, run;` for inline Go.
 
 ## Word parsing and writing a language
 

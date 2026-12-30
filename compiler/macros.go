@@ -117,6 +117,10 @@ func macroArgs(ts []lexeme) ([][]lexeme, int) {
 func (p *project) expand(ts []lexeme, active map[string]bool) {
 	for len(ts) > 0 {
 		call := ts[0]
+		if call.tok == "embed" && len(ts) > 1 && (ts[1].kind == inlineGo || ts[1].kind == scanner.String || ts[1].kind == scanner.RawString) {
+			ts = ts[p.embed(ts, active):]
+			continue
+		}
 		if len(ts) < 2 || call.kind != scanner.Ident || ts[1].tok != "!" {
 			p.output = append(p.output, call)
 			ts = ts[1:]

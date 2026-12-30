@@ -58,6 +58,7 @@ type project struct {
 	files     [][]lexeme
 	output    []lexeme
 	expansion int
+	embeds    int
 	used      map[string]bool
 	budget    int
 }

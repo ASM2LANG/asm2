@@ -70,9 +70,15 @@ syntax.
 ## How the interpreter works
 
 The asm2 entry point reads the file, defines a custom keyword and calls
-`lex` and `staticly_analyze`. The [analyzer](../../compiler/analysis_runtime.go)
-collects function signatures, parses expressions by precedence, checks
-scopes and types, and emits an instruction list. It checks unused functions
+`lex` and `staticly_analyze`. The [asm2 grammar](grammar.asm2) supplies two passes.
+
+```asm2
+staticly_analyze program, tokens, @inkParse, @inkCheck;
+```
+
+`inkParse` collects signatures, parses expressions, resolves scopes,
+emits instructions and records the types that must agree. `inkCheck`
+validates those constraints, checks operator types and links calls. The pipeline checks unused functions
 and both arms of a conditional before execution starts. A successful check
 doesn't guarantee termination or rule out runtime errors such as division by zero.
 
@@ -86,3 +92,17 @@ The machine has 16,384 cells shared by locals and operands and 1,024 call
 frames. Exceeding these limits reports an error at the source instruction.
 The analyzer limits nesting to 512. Ink source is passed to the interpreter
 as data. Only trusted asm2 source can embed Go statements.
+
+
+## Changing Ink
+
+Edit [grammar.asm2](grammar.asm2) and run `go run . run examples/ink`
+to try a change immediately. From the repository root, run
+`go generate ./compiler` after changing the grammar. This updates the
+[generated checker](../../compiler/analysis_runtime.go) used by the CLI
+check command, VS Code and the legacy two-operand instruction. Rebuild
+the editor extension to pick up compiler changes.
+
+To build a different language, supply your own callbacks. The
+[Chant demo](../chant/main.asm2) uses only asm2 instructions and accepts
+a different syntax. It does not require regenerating the compiler.

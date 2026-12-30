@@ -44,7 +44,7 @@ type compiler struct {
 	prints     bool
 	files      bool
 	words      bool
-	analysis   bool
+	defaultInk bool
 }
 
 // Compile returns formatted Go source or the first source diagnostic.
@@ -105,7 +105,7 @@ func (c *compiler) block(inFunction bool) {
 			fail(c.start, "definitions must be at top level")
 		}
 		// A dot after cmp or print can introduce an atom.
-		implicit := op != "cmp" && op != "print" && op != "ifparse"
+		implicit := op != "cmp" && op != "print" && op != "say" && op != "ifparse"
 		if kind == scanner.Ident && c.tok == "." && (implicit || c.goPackages.paths[op] != "") {
 			var code string
 			if c.symbols[op] != "" {
@@ -119,6 +119,12 @@ func (c *compiler) block(inFunction bool) {
 			continue
 		}
 		switch op {
+		case "repeat":
+			c.repeatBlock()
+		case "reject":
+			c.reject()
+		case "embed":
+			fail(c.start, "embed requires literal asm2 source")
 		case "token":
 			c.customToken()
 		case "ifparse":
@@ -180,14 +186,8 @@ func (c *compiler) block(inFunction bool) {
 			}
 		case "construction", "enum":
 			c.definition(op)
-		case "print":
-			c.prints = true
-			args := []string{c.expr().code}
-			for c.take(",") {
-				args = append(args, c.expr().code)
-			}
-			c.expect(";")
-			c.emit("asmPrint(" + strings.Join(args, ",") + ")")
+		case "print", "say":
+			c.say()
 		case "mov", "add", "sub", "mul", "div":
 			c.assignment(op)
 		default:
@@ -611,12 +611,15 @@ func (c *compiler) generate() ([]byte, error) {
 	// standalone implementation only after mapping user diagnostics.
 	runtime := "type asmAtom string"
 	if c.files {
-		runtime += "; type asmDocument struct{ root any; _ [0]func() }; func asmFile(string,any,...any)error{return nil};func asmMust(error){}"
+		runtime += "; type asmDocument struct{ root any; _ [0]func() }; func asmFile(string,any,...any)error{return nil};func asmMust(error){};func asmReport(){}"
+	}
+	if c.defaultInk {
+		runtime += "; func asmInkParse(asmDocument)asmDocument{panic(0)};func asmInkCheck(asmDocument)asmDocument{panic(0)}"
 	}
 	if c.words {
 		runtime += "; func asmCustomToken(string,any,string,int,int,int)asmDocument{return asmDocument{}};" +
 			"func asmLex(*asmDocument,string,...any)error{return nil};" +
-			"func asmAnalyze(*asmDocument,asmDocument)error{return nil};" +
+			"func asmReject(asmDocument,string){};func asmAnalyze(*asmDocument,asmDocument,...func(asmDocument)asmDocument)error{return nil};" +
 			"func asmTokenize(*asmDocument,string,...string)error{return nil};" +
 			"func asmMatches(any,bool,int,*int,...any)bool{return false}"
 	}
@@ -625,7 +628,11 @@ func (c *compiler) generate() ([]byte, error) {
 	positions := make([]scanner.Position, len(lines))
 	lines = append(lines, c.defs...)
 	positions = append(positions, c.defPos...)
-	lines = append(lines, "func main(){")
+	mainHeader := "func main(){"
+	if c.files {
+		mainHeader += "defer asmReport();"
+	}
+	lines = append(lines, mainHeader)
 	positions = append(positions, c.start)
 	lines = append(lines, c.body...)
 	positions = append(positions, c.bodyPos...)
@@ -666,7 +673,7 @@ func (c *compiler) generate() ([]byte, error) {
 		_, lines[stub-1], _ = strings.Cut(aonSource, "package compiler")
 		if c.words {
 			lines[stub-1] = withWordRuntime(lines[stub-1])
-			if c.analysis {
+			if c.defaultInk {
 				lines[stub-1] = withAnalysisRuntime(lines[stub-1])
 			}
 		}

@@ -72,7 +72,7 @@ func asmTokenize(dst *asmDocument, text string, options ...string) error {
 			value = decoded
 		}
 		tokens = append(tokens, map[string]any{
-			"kind": kind, "text": raw, "value": value, "line": pos.Line, "column": pos.Column, "offset": pos.Offset,
+			"file": scan.Filename, "kind": kind, "text": raw, "value": value, "line": pos.Line, "column": pos.Column, "offset": pos.Offset,
 		})
 		if k == asmLexScan.EOF {
 			break
@@ -182,7 +182,6 @@ func asmLex(dst *asmDocument, source string, options ...any) error {
 	}
 	for _, raw := range stream.root.([]any) {
 		t := raw.(map[string]any)
-		t["file"] = file
 		if def := rules[t["text"].(string)]; def != nil {
 			t["base"] = t["kind"]
 			t["kind"] = def["kind"]
@@ -192,4 +191,58 @@ func asmLex(dst *asmDocument, source string, options ...any) error {
 	}
 	*dst = stream
 	return nil
+}
+
+// Analysis passes receive an isolated token stream. Only publish the last
+// result on success. A rejected input points at the offending source token.
+func asmAnalyze(dst *asmDocument, source asmDocument, passes ...func(asmDocument) asmDocument) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			switch d := r.(type) {
+			case *asmParseError:
+				err = d
+			case asmFault:
+				err = d.error
+			default:
+				panic(r)
+			}
+		}
+	}()
+	rows, ok := source.root.([]any)
+	if !ok || len(rows) == 0 {
+		return asmLexFmt.Errorf("expected a lex token stream")
+	}
+	for i, row := range rows {
+		m, _ := row.(map[string]any)
+		text, tok := m["text"].(string)
+		kind, _ := m["kind"].(asmAtom)
+		line, _ := m["line"].(int)
+		column, _ := m["column"].(int)
+		if !tok || kind == "" || line < 1 || column < 1 || (kind == "eof") != (i == len(rows)-1) || (text == "") != (kind == "eof") {
+			return asmLexFmt.Errorf("invalid token at index %d", i)
+		}
+	}
+	root, err := asmCopy(source.root, 0)
+	if err != nil {
+		return err
+	}
+	value := asmDocument{root: root}
+	for _, pass := range passes {
+		if pass == nil {
+			return asmLexFmt.Errorf("uninitialized analysis pass")
+		}
+		value = pass(value)
+	}
+	*dst = value
+	return nil
+}
+func asmReject(token asmDocument, message string) {
+	m, _ := token.root.(map[string]any)
+	file, _ := m["file"].(string)
+	line, _ := m["line"].(int)
+	col, _ := m["column"].(int)
+	if file == "" {
+		file = "<text>"
+	}
+	panic(&asmParseError{asmLexScan.Position{Filename: file, Line: line, Column: col}, message})
 }

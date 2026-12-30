@@ -94,7 +94,11 @@ func tokens(text string) []token {
 var help = map[string]string{
 	"token":            "token name, value;   Declare a positioned token rule.",
 	"lex":              "lex tokens, source, filename, rule, ...;   Scan text with custom token rules.",
-	"staticly_analyze": "staticly_analyze program, tokens;   Check the Ink grammar and types before execution.",
+	"staticly_analyze": "staticly_analyze result, tokens, @parse, @check;   Chain Document passes. Omit passes for Ink.",
+	"reject":           "reject token, message;   Stop analysis at the token location.",
+	"repeat":           "repeat count ( ... )   or   repeat count -> value;",
+	"say":              "say value, ...;   Print a line.",
+	"embed":            "embed \"say 42;\";   Insert literal asm2 instructions at compile time.",
 	"run":              "Run the preceding triple-quoted Go block as compiled statements.",
 	"tokenize":         "tokenize tokens, source, filename, operator, ...;   Scan into a Document. Filename and operators are optional.",
 	"ifparse":          "ifparse pattern, at, tokens, index; then_do label;   Use in to search anywhere.",

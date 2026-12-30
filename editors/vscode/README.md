@@ -1,6 +1,6 @@
 # asm2 Language
 
-Open an `.ink` file for Ink syntax highlighting and live syntax and type diagnostics. asm2 also recognizes `token`, `lex`, `staticly_analyze` and inline Go blocks.
+Open an `.ink` file for Ink syntax highlighting and live syntax and type diagnostics. asm2 also recognizes `token`, `lex`, `staticly_analyze` with custom analysis passes, `reject`, `say`, `repeat`, `embed` and inline Go blocks.
 
 Open an `.aon` file for asm2 Object Notation highlighting and live validation. The editor also recognizes file instructions and `defmacro` definitions.
 

@@ -1,0 +1,60 @@
+// Chant accepts one instruction: sing "a line" x count
+fn parseChant[Document tokens] -> Document (
+    var t, Document{};
+    get t, tokens, 0;
+    ifparse "sing", .any, "x", .any, .eof, at, tokens, 0; then_do valid;
+    reject t, "expected sing EXPRESSION x COUNT";
+valid:
+    var tree, Document{};
+    get t, tokens, 1;
+    set tree, t, "phrase";
+    get t, tokens, 3;
+    set tree, t, "count";
+    push ret, tree;
+)
+
+fn checkChant[Document tree] -> Document (
+    var tokenInfo, Document{};
+    var kind, .word;
+    get tokenInfo, tree, "phrase";
+    get kind, tokenInfo, "kind";
+    cmp kind, .string;
+    je quantity;
+    reject tokenInfo, "sing expects a string";
+quantity:
+    get tokenInfo, tree, "count";
+    get kind, tokenInfo, "kind";
+    cmp kind, .integer;
+    je number;
+    reject tokenInfo, "count must be an integer";
+number:
+    var text, "";
+    get text, tokenInfo, "text";
+    var [count, err], strconv.Atoi(text);
+    cmp err, nil;
+    jne invalid;
+    cmp count, 20;
+    jle ready;
+invalid:
+    reject tokenInfo, "expected a decimal count from 0 to 20";
+ready:
+    set tree, count, "times";
+    push ret, tree;
+)
+
+var tokens, Document{};
+var song, Document{};
+var source, "";
+readfile source, "demo.chant";
+lex tokens, source, "demo.chant";
+staticly_analyze song, tokens, @parseChant, @checkChant;
+
+var line, "";
+var times, 0;
+get line, song, "phrase", "value";
+get times, song, "times";
+embed """
+repeat times (
+    say line;
+)
+""";
