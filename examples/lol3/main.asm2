@@ -1,31 +1,190 @@
 alias rl, "raylib";
 
-// hacky code XD
+// One asm2 alias, one inline Go block, no external assets.
 """
 const (
-  WIDTH = 1000
+  WIDTH  = 1000
   HEIGHT = 720
-  TITLE = "hallo"
-)
-
-var (
-  x int32 = 100
-  y int32 = 100
+  TITLE  = "Spark Run"
+  GOAL   = 10
+  arena  = 20
 )
 
 {rl}.InitWindow(WIDTH, HEIGHT, TITLE)
-for !{rl}.WindowShouldClose() {
-  {rl}.BeginDrawing()
-  {rl}.ClearBackground(rl.White)
-  {rl}.SetTargetFPS(10)
-  {rl}.DrawRectangle(x, y, 100, 100, {rl}.Black)
-  if {rl}.IsKeyDown({rl}.KeyA) {
-    x += 10
-  } 
-  if {rl}.IsKeyDown({rl}.KeyW){
-    y += 10
+defer {rl}.CloseWindow()
+{rl}.SetTargetFPS(60)
+
+var (
+  ink   = {rl}.GetColor(0x0c1021ff)
+  panel = {rl}.GetColor(0x161e37ff)
+  grid  = {rl}.GetColor(0x232e4aff)
+  muted = {rl}.GetColor(0xa7b9daff)
+  white = {rl}.GetColor(0xf4f7ffff)
+  mint  = {rl}.GetColor(0x51f0c2ff)
+  gold  = {rl}.GetColor(0xffd555ff)
+  red   = {rl}.GetColor(0xff5a74ff)
+)
+
+// Positions are the centers of the sprites.
+type Bot struct { x, y, vx, vy float32 }
+var bots []Bot
+var x, y, sx, sy, shield float32
+var score, best, lives int
+state := "ready"
+
+reset := func() {
+  x, y, sx, sy = 155, 374, 840, 305
+  score, lives, shield = 0, 3, 0
+  bots = []Bot{{160, 185, 155, 120}, {840, 545, -175, -100}}
+}
+reset()
+
+near := func(ax, ay, bx, by, radius float32) bool {
+  dx, dy := ax-bx, ay-by
+  return dx*dx + dy*dy < radius*radius
+}
+
+// Keep the next spark away from the player and the bots.
+placeSpark := func() {
+  for {
+    sx = float32({rl}.GetRandomValue(65, WIDTH-65))
+    sy = float32({rl}.GetRandomValue(140, HEIGHT-115))
+    if near(x, y, sx, sy, 180) { continue }
+    safe := true
+    for _, b := range bots {
+      if near(b.x, b.y, sx, sy, 95) { safe = false }
+    }
+    if safe { return }
   }
+}
+
+center := func(text string, y, size int32, color {rl}.Color) {
+  {rl}.DrawText(text, (WIDTH-{rl}.MeasureText(text, size))/2, y, size, color)
+}
+
+// Draw a small pixel robot. The red ones have an angry visor.
+robot := func(x, y float32, enemy bool) {
+  px, py := int32(x), int32(y)
+  color := mint
+  if enemy { color = red }
+  {rl}.DrawCircle(px, py, 32, {rl}.Fade(color, 0.08))
+  {rl}.DrawRectangle(px-16, py-11, 32, 30, ink)
+  {rl}.DrawRectangle(px-16, py-15, 32, 28, color)
+  {rl}.DrawRectangle(px-20, py-8, 40, 16, color)
+  {rl}.DrawRectangle(px-12, py-8, 24, 14, ink)
+  for _, side := range []int32{-1, 1} {
+    {rl}.DrawRectangle(px+side*9-4, py+12, 8, 5, color)
+    {rl}.DrawRectangle(px+side*6-2, py-5, 4, 8, white)
+    if enemy {
+      {rl}.DrawLineEx({rl}.NewVector2(x+float32(side)*10, y-7),
+        {rl}.NewVector2(x+float32(side)*3, y-2), 4, color)
+    }
+  }
+}
+
+for !{rl}.WindowShouldClose() {
+  dt := min({rl}.GetFrameTime(), float32(1.0/30))
+  if {rl}.IsKeyPressed({rl}.KeySpace) && state != "play" {
+    if state != "paused" { reset() }
+    state = "play"
+  } else if {rl}.IsKeyPressed({rl}.KeyP) {
+    switch state {
+    case "play": state = "paused"
+    case "paused": state = "play"
+    }
+  }
+
+  if state == "play" {
+    var dx, dy float32
+    if {rl}.IsKeyDown({rl}.KeyA) || {rl}.IsKeyDown({rl}.KeyLeft)  { dx-- }
+    if {rl}.IsKeyDown({rl}.KeyD) || {rl}.IsKeyDown({rl}.KeyRight) { dx++ }
+    if {rl}.IsKeyDown({rl}.KeyW) || {rl}.IsKeyDown({rl}.KeyUp)    { dy-- }
+    if {rl}.IsKeyDown({rl}.KeyS) || {rl}.IsKeyDown({rl}.KeyDown)  { dy++ }
+    speed := float32(310)
+    if dx != 0 && dy != 0 { speed *= 0.7071 }
+    x = min(WIDTH-42, max(42, x+dx*speed*dt))
+    y = min(HEIGHT-93, max(115, y+dy*speed*dt))
+
+    shield = max(0, shield-dt)
+    for i := range bots {
+      b := &bots[i]
+      b.x += b.vx * dt
+      b.y += b.vy * dt
+      if b.x < 42 || b.x > WIDTH-42 { b.vx = -b.vx }
+      if b.y < 115 || b.y > HEIGHT-93 { b.vy = -b.vy }
+      if shield == 0 && near(x, y, b.x, b.y, 32) {
+        lives--
+        shield = 1.5
+        if lives == 0 { state = "lost" }
+      }
+    }
+
+    if lives > 0 && near(x, y, sx, sy, 32) {
+      score++
+      best = max(best, score)
+      if score == GOAL {
+        state = "won"
+      } else {
+        if score % 3 == 0 {
+          // Launch each new bot from the far side of the board.
+          b := Bot{50, 370, 190, 95+float32(score)*10}
+          if x < WIDTH/2 { b.x, b.vx = WIDTH-50, -b.vx }
+          bots = append(bots, b)
+        }
+        placeSpark()
+      }
+    }
+  }
+
+  {rl}.BeginDrawing()
+  {rl}.ClearBackground(ink)
+  {rl}.DrawText("SPARK", 30, 25, 36, mint)
+  {rl}.DrawText("RUN", 165, 25, 36, white)
+  center(fmt.Sprintf("SPARKS   %02d / %02d", score, GOAL), 31, 24, gold)
+  {rl}.DrawText("LIVES", 786, 33, 20, muted)
+  for i := 0; i < 3; i++ {
+    color := grid
+    if i < lives { color = red }
+    {rl}.DrawRectangle(int32(866+i*36), 32, 26, 20, color)
+  }
+
+  {rl}.DrawRectangle(arena, 92, WIDTH-2*arena, 558, panel)
+  for i := int32(40); i < WIDTH-arena; i += 40 {
+    for j := int32(110); j < 650; j += 40 {
+      {rl}.DrawRectangle(i, j, 3, 3, grid)
+    }
+  }
+  for i := int32(0); i < GOAL; i++ {
+    color := grid
+    if int(i) < score { color = gold }
+    {rl}.DrawRectangle(arena+96*i, 80, 92, 5, color)
+  }
+
+  if state != "won" {
+    pulse := float32(math.Sin({rl}.GetTime()*5))
+    {rl}.DrawCircle(int32(sx), int32(sy), 32+4*pulse, {rl}.Fade(gold, 0.12))
+    {rl}.DrawPoly({rl}.NewVector2(sx, sy), 4, 17+2*pulse, 0, gold)
+    {rl}.DrawPoly({rl}.NewVector2(sx, sy), 4, 7, 0, white)
+  }
+  for _, b := range bots { robot(b.x, b.y, true) }
+  if shield > 0 { {rl}.DrawCircleLines(int32(x), int32(y), 28, mint) }
+  robot(x, y, false)
+
+  if state != "play" {
+    heading, action, color := "SPARK RUN", "SPACE  /  START", mint
+    switch state {
+    case "paused": heading, action = "PAUSED", "SPACE  /  RESUME"
+    case "lost": heading, action, color = "OUT OF LIVES", "SPACE  /  RETRY", red
+    case "won": heading, action, color = "ALL SPARKS FOUND", "SPACE  /  PLAY AGAIN", gold
+    }
+    {rl}.DrawRectangle(221, 266, 558, 224, ink)
+    {rl}.DrawRectangle(221, 266, 558, 5, color)
+    center(heading, 301, 42, color)
+    center("Collect 10 gold sparks. Dodge the red bots.", 365, 20, white)
+    center(action, 425, 24, color)
+  }
+  {rl}.DrawText("WASD / ARROWS    MOVE       P    PAUSE       ESC    EXIT", 25, 675, 18, muted)
+  {rl}.DrawText(fmt.Sprintf("BEST   %02d", best), 854, 675, 18, white)
   {rl}.EndDrawing()
 }
-{rl}.CloseWindow()
 """, run;

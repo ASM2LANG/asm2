@@ -1,0 +1,31 @@
+alias rl, "raylib";
+
+// hacky code XD
+"""
+const (
+  WIDTH = 1000
+  HEIGHT = 720
+  TITLE = "hallo"
+)
+
+var (
+  x int32 = 100
+  y int32 = 100
+)
+
+{rl}.InitWindow(WIDTH, HEIGHT, TITLE)
+for !{rl}.WindowShouldClose() {
+  {rl}.BeginDrawing()
+  {rl}.ClearBackground(rl.White)
+  {rl}.SetTargetFPS(10)
+  {rl}.DrawRectangle(x, y, 100, 100, {rl}.Black)
+  if {rl}.IsKeyDown({rl}.KeyA) {
+    x += 10
+  } 
+  if {rl}.IsKeyDown({rl}.KeyW){
+    y += 10
+  }
+  {rl}.EndDrawing()
+}
+{rl}.CloseWindow()
+""", run;
