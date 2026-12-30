@@ -24,7 +24,7 @@ func (c *compiler) infer(target string, args []value) *types.Signature {
 	lines = append(lines, c.goPackages.lines...)
 	lines = append(lines, "type asmAtom string; type asmDocument struct{ root any; _ [0]func() }")
 	lines = append(lines, c.typeDefs...)
-	lines = append(lines, "func asmInfer("+strings.Join(params, ",")+") { "+target+"("+strings.Join(names, ",")+") }")
+	lines = append(lines, "func asmInfer"+c.types.declaration()+"("+strings.Join(params, ",")+") { "+target+"("+strings.Join(names, ",")+") }")
 	fs := token.NewFileSet()
 	file, err := parser.ParseFile(fs, "infer.go", strings.Join(lines, "\n"), 0)
 	if err != nil {
@@ -80,7 +80,7 @@ func (c *compiler) callback(n string, p scanner.Position) value {
 	if !ok {
 		// Only forward references need a header lookup. Use the same scanner and
 		// parameter parser so comments, quoted strings and types follow asm2 rules.
-		scan := &compiler{scope: newScope(), structs: c.structs, enums: c.enums, goPackages: c.goPackages, start: p}
+		scan := &compiler{scope: newScope(), genericStructs: c.genericStructs, specializations: c.specializations, structs: c.structs, enums: c.enums, goPackages: c.goPackages, start: p}
 		scan.tokens = c.tokens
 		scan.next()
 		for scan.kind != scanner.EOF {
@@ -102,5 +102,12 @@ func (c *compiler) callback(n string, p scanner.Position) value {
 	if !ok {
 		fail(p, "unknown callback %q", n)
 	}
-	return value{"asmFn_" + n, sig.goType()}
+	target := "asmFn_" + n
+	if len(sig.registers.names) > 0 {
+		args := c.typeArguments()
+		replace := sig.registers.bind(args, p)
+		target += "[" + strings.Join(args, ",") + "]"
+		return value{target, replace(sig.goType())}
+	}
+	return value{target, sig.goType()}
 }

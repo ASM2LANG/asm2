@@ -1,0 +1,20 @@
+construction Pair[%A, %B] (
+    left, %A;
+    right, %B;
+)
+
+fn larger[%T: ordered][%T a, %T b] -> %T (
+    push ret, a;
+    cmp a, b;
+    jge done;
+    push ret, b;
+done:
+)
+
+var record, Pair[string,int]{left:"score",right:12};
+var best, 0;
+call best, larger[int](record.right, 27);
+say record.left, best;
+var word, "";
+call word, larger("a", "z");
+say word;

@@ -1,0 +1,21 @@
+alias rl, "raylib";
+alias gui, "raygui";
+
+var title, "asm2 / raygui";
+"""
+{rl}.InitWindow(480, 240, title)
+defer {rl}.CloseWindow()
+{rl}.SetTargetFPS(60)
+clicks := 0
+""", run;
+
+"""
+for !{rl}.WindowShouldClose() {
+    {rl}.BeginDrawing()
+    {rl}.ClearBackground({rl}.RayWhite)
+    if {gui}.Button({rl}.NewRectangle(140, 92, 200, 56), fmt.Sprintf("Clicks: %d", clicks)) != 0 {
+        clicks++
+    }
+    {rl}.EndDrawing()
+}
+""", run;

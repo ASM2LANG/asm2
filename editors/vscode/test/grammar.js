@@ -23,6 +23,8 @@ const onig = require('vscode-oniguruma');
     ['repeat 2 (say x;)', 'repeat', 'keyword.operator'],
     ['say x;', 'say', 'keyword.operator'],
     ['reject t, "wrong";', 'reject', 'keyword.operator'],
+    ['fn max[%T: ordered][%T a, %T b] -> %T (', '%T', 'storage.type.register'],
+    ['declare;', 'declare', 'keyword.operator'],
     ['macro cap[x] (', 'cap', 'entity.name.function'],
     ['cap!(x);', 'cap!', 'entity.name.function.macro'],
     ['mov $dst, 1;', '$dst', 'variable.parameter.macro'],

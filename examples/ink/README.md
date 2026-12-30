@@ -1,6 +1,6 @@
 # Ink
 
-Ink is a statically checked language with an interpreter written in asm2.
+Ink is a statically checked language with an interpreter and a transpiler written in asm2.
 Try these commands from the repository root.
 
 ```sh
@@ -17,6 +17,29 @@ Arguments after `--` go to the program. Relative paths in this mode start in
 go run . run examples/ink
 go run . run examples/ink -- --check demo.ink
 go run . run examples/ink -- demo.ink
+```
+
+## Compiling Ink
+
+Build a native executable or inspect each step from the repository root.
+
+```sh
+go run . build -o /tmp/ink-demo examples/ink/demo.ink
+/tmp/ink-demo
+go run . transpile examples/ink/demo.ink > /tmp/demo.asm2
+go run . transpile /tmp/demo.asm2 > /tmp/demo.go
+go build -o /tmp/manual-demo /tmp/demo.go
+```
+
+The [asm2 transpiler](backend.asm2) lowers the checked instruction plan
+to functions, registers, labels and jumps. The executable needs neither
+the Ink source nor the interpreter. To try edits to the grammar or backend
+directly, run the [editable entry point](transpile.asm2) with an input path
+relative to `examples/ink` or an absolute path.
+
+```sh
+go run . run examples/ink/transpile.asm2 -- demo.ink > /tmp/demo.asm2
+go run . run /tmp/demo.asm2
 ```
 
 ## A small program
@@ -98,7 +121,8 @@ as data. Only trusted asm2 source can embed Go statements.
 
 Edit [grammar.asm2](grammar.asm2) and run `go run . run examples/ink`
 to try a change immediately. From the repository root, run
-`go generate ./compiler` after changing the grammar. This updates the
+`go generate ./compiler` after changing the grammar or backend. This updates the
+[generated transpiler](../../compiler/ink_backend.go) and the
 [generated checker](../../compiler/analysis_runtime.go) used by the CLI
 check command, VS Code and the legacy two-operand instruction. Rebuild
 the editor extension to pick up compiler changes.

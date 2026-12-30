@@ -33,18 +33,20 @@ type compiler struct {
 	cursor int
 	start  scanner.Position
 	*scope
-	functions  map[string]signature
-	calls      []callSite
-	goPackages *goImports
-	enums      map[string]map[string]string
-	structs    map[string]map[string]string
-	defs       []string
-	typeDefs   []string
-	defPos     []scanner.Position
-	prints     bool
-	files      bool
-	words      bool
-	defaultInk bool
+	functions       map[string]signature
+	calls           []callSite
+	goPackages      *goImports
+	enums           map[string]map[string]string
+	structs         map[string]map[string]string
+	genericStructs  map[string]typeRegisters
+	specializations map[string]structInstance
+	defs            []string
+	typeDefs        []string
+	defPos          []scanner.Position
+	prints          bool
+	files           bool
+	words           bool
+	defaultInk      bool
 }
 
 // Compile returns formatted Go source or the first source diagnostic.
@@ -65,7 +67,7 @@ func CompileWithLoader(filename, source string, readFile func(string) ([]byte, e
 		}
 	}()
 	c := &compiler{
-		scope: newScope(), functions: map[string]signature{}, goPackages: &goImports{},
+		scope: newScope(), genericStructs: map[string]typeRegisters{}, specializations: map[string]structInstance{}, functions: map[string]signature{}, goPackages: &goImports{},
 		enums: map[string]map[string]string{}, structs: map[string]map[string]string{},
 	}
 	c.tokens = projectTokens(filename, source, readFile)
@@ -94,7 +96,7 @@ func (c *compiler) block(inFunction bool) {
 		op, kind := c.tok, c.kind
 		c.next()
 		if kind == inlineGo {
-			c.inline(op)
+			c.inline(op, inFunction)
 			continue
 		}
 		if kind == scanner.Ident && c.take(":") {
@@ -338,6 +340,14 @@ func (c *compiler) declare(op string) {
 }
 
 func (c *compiler) fieldType() string {
+	if c.take("%") {
+		n := c.ident()
+		id := "asmType_" + n
+		if c.types.bounds[id] == "" {
+			fail(c.start, "unknown type register %%%s", n)
+		}
+		return id
+	}
 	if c.take("[") {
 		if c.take("]") {
 			return "[]" + c.fieldType()
@@ -371,7 +381,10 @@ func (c *compiler) fieldType() string {
 		}
 		return t
 	}
-	if c.structs[name(n)] != nil || c.enums[n] != nil {
+	if c.structs[name(n)] != nil {
+		return c.constructionType(n)
+	}
+	if c.enums[n] != nil {
 		return name(n)
 	}
 	if n == "rune" || n == "byte" || n == "error" {
@@ -386,6 +399,13 @@ func (c *compiler) fieldType() string {
 func (c *compiler) definition(op string) {
 	n := c.fresh()
 	typ := name(n)
+	typeDecl := ""
+	if op == "construction" {
+		outer := c.types
+		defer func() { c.types = outer }()
+		c.types, typeDecl = c.registers()
+		c.genericStructs[typ] = c.types
+	}
 	c.expect("(")
 	var lines []string
 	if op == "enum" {
@@ -408,7 +428,7 @@ func (c *compiler) definition(op string) {
 		c.enums[n] = members
 	} else {
 		schema := map[string]string{}
-		lines = append(lines, "type "+typ+" struct {")
+		lines = append(lines, "type "+typ+typeDecl+" struct {")
 		for !c.take(")") {
 			field := c.ident()
 			c.expect(",")
@@ -503,8 +523,10 @@ func (c *compiler) primary() value {
 			}
 			return value{members[m], name(t)}
 		}
-		if schema := c.structs[name(t)]; schema != nil {
+		if c.structs[name(t)] != nil {
 			c.next()
+			typ := c.constructionType(t)
+			schema := c.structs[typ]
 			c.expect("{")
 			var fields []string
 			if !c.take("}") {
@@ -522,7 +544,7 @@ func (c *compiler) primary() value {
 				}
 				c.expect("}")
 			}
-			return value{name(t) + "{" + strings.Join(fields, ",") + "}", name(t)}
+			return value{typ + "{" + strings.Join(fields, ",") + "}", typ}
 		}
 		if c.symbols[t] == "" {
 			c.next()
@@ -664,7 +686,7 @@ func (c *compiler) generate() ([]byte, error) {
 	}
 	printer := c.goPackages.aliases["fmt"]
 	for i, imp := range file.Imports {
-		if !used[imp.Name.Name] && !(c.prints && imp.Name.Name == printer) {
+		if imp.Name.Name != "_" && imp.Name.Name != "." && !used[imp.Name.Name] && !(c.prints && imp.Name.Name == printer) {
 			lines[i+1] = ""
 		}
 	}

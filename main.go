@@ -9,6 +9,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"strings"
 )
 
 // Bundle the same asm2 interpreter shipped as the editable example.
@@ -53,13 +55,23 @@ func run(args []string) error {
 		}
 		return nil
 	}
+	var output string
+	if len(args) == 4 && args[0] == "build" {
+		if args[1] == "-o" {
+			output = args[2]
+			args = []string{"build", args[3]}
+		} else if args[2] == "-o" {
+			output = args[3]
+			args = args[:2]
+		}
+	}
 	var programArgs []string
 	if len(args) >= 3 && args[0] == "run" && args[2] == "--" {
 		programArgs = args[3:]
 		args = args[:2]
 	}
-	if len(args) != 2 || (args[0] != "transpile" && args[0] != "run" && args[0] != "check") {
-		return fmt.Errorf("usage: asm2 <transpile|check|run> <file.asm2|directory|-> [-- program-args...] or asm2 <check|run> file.ink or asm2 stdlib | lsp")
+	if len(args) != 2 || (args[0] != "transpile" && args[0] != "run" && args[0] != "check" && args[0] != "build") {
+		return fmt.Errorf("usage: asm2 <transpile|check|run> <file.asm2|directory|-> [-- program-args...] or asm2 <check|run|transpile> file.ink or asm2 build [-o output] <file.ink|file.asm2|directory> or asm2 stdlib | lsp")
 	}
 	file := args[1]
 	var input []byte
@@ -87,6 +99,16 @@ func run(args []string) error {
 	if args[0] == "check" && filepath.Ext(file) == ".aon" {
 		return compiler.CheckAON(file, string(input))
 	}
+	if filepath.Ext(file) == ".ink" {
+		input, err = compiler.TranspileInk(file, string(input))
+		if err != nil {
+			return err
+		}
+		if args[0] == "transpile" {
+			_, err = os.Stdout.Write(input)
+			return err
+		}
+	}
 	src, err := compiler.Compile(file, string(input))
 	if err != nil {
 		return err
@@ -97,11 +119,41 @@ func run(args []string) error {
 		return err
 	case "check":
 		return nil
+	case "build":
+		if output == "" {
+			base := filepath.Base(file)
+			if file != args[1] {
+				dir, _ := filepath.Abs(args[1])
+				base = filepath.Base(dir)
+			} else {
+				base = strings.TrimSuffix(base, filepath.Ext(base))
+			}
+			if base == "-" || base == "" {
+				base = "program"
+			}
+			if runtime.GOOS == "windows" {
+				base += ".exe"
+			}
+			output = base
+		}
+		dest, err := filepath.Abs(output)
+		if err != nil {
+			return err
+		}
+		original, _ := filepath.Abs(file)
+		if original == dest {
+			return fmt.Errorf("output would overwrite the source")
+		}
+		return goTool(src, filepath.Dir(file), []string{"build", "-o", dest}, nil)
 	}
 	return runGo(src, filepath.Dir(file), programArgs)
 }
 
 func runGo(src []byte, workingDir string, programArgs []string) error {
+	return goTool(src, workingDir, []string{"run"}, programArgs)
+}
+
+func goTool(src []byte, workingDir string, flags, programArgs []string) error {
 	dir, err := os.MkdirTemp("", "asm2-*")
 	if err != nil {
 		return err
@@ -111,7 +163,7 @@ func runGo(src []byte, workingDir string, programArgs []string) error {
 	if err := os.WriteFile(path, src, 0600); err != nil {
 		return err
 	}
-	cmd := exec.Command("go", append([]string{"run", path}, programArgs...)...)
+	cmd := exec.Command("go", append(append(flags, path), programArgs...)...)
 	cmd.Dir = workingDir
 	cmd.Stdout, cmd.Stderr, cmd.Stdin = os.Stdout, os.Stderr, os.Stdin
 	return cmd.Run()

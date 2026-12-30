@@ -19,11 +19,13 @@ type lexeme struct {
 }
 type lexer struct {
 	lexeme
-	s scanner.Scanner
+	s      scanner.Scanner
+	source []byte
 }
 
 func lex(filename, source string) []lexeme {
 	var l lexer
+	l.source = []byte(source)
 	l.s.Init(strings.NewReader(source))
 	l.s.Filename = filename
 	l.s.Mode = scanner.GoTokens &^ scanner.ScanChars

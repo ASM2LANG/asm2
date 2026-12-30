@@ -101,6 +101,20 @@ func withAnalysisRuntime(data string) string {
 
 // CheckInk checks the demo dialect without executing any instructions.
 func CheckInk(file, source string) error {
+	_, err := analyzeInk(file, source)
+	return err
+}
+
+// TranspileInk lowers checked Ink into standalone asm2 instructions.
+func TranspileInk(file, source string) ([]byte, error) {
+	plan, err := analyzeInk(file, source)
+	if err != nil {
+		return nil, err
+	}
+	return []byte(asmInkTranspile(plan)), nil
+}
+
+func analyzeInk(file, source string) (asmDocument, error) {
 	var stream, program asmDocument
 	output := asmCustomToken("say", "print", file, 1, 1, 0)
 	err := asmLex(&stream, source, file, output)
@@ -108,7 +122,7 @@ func CheckInk(file, source string) error {
 		err = asmAnalyze(&program, stream, asmInkParse, asmInkCheck)
 	}
 	if e, ok := err.(*asmParseError); ok {
-		return &Error{file, e.pos.Line, e.pos.Column, e.msg}
+		return program, &Error{file, e.pos.Line, e.pos.Column, e.msg}
 	}
-	return err
+	return program, err
 }

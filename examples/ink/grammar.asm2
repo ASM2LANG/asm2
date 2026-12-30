@@ -86,10 +86,12 @@ valid:
 fn inkEmit[Document s, Document t, string op, int n] -> Document (
     var ins, Document{};
     """
+    {
     state := s.root.(map[string]any)
     src := t.root.(map[string]any)
     ins.root = map[string]any{"op":op, "n":n, "file":src["file"], "line":src["line"], "column":src["column"]}
     state["code"] = append(state["code"].([]any), ins.root)
+    }
     """, run;
     push ret, ins;
 )
@@ -109,8 +111,10 @@ macro expect[word] (call inkExpect(s,$word);)
 // pass, including obligations inside branches that never execute.
 fn inkRequire[Document s, Document t, string want, string got] (
     """
+    {
     state := s.root.(map[string]any)
     state["checks"] = append(state["checks"].([]any), map[string]any{"token":t.root,"want":want,"got":got})
+    }
     """, run;
 )
 fn inkBinding[Document s, Document t, string declareType] -> Document (
@@ -120,6 +124,7 @@ fn inkBinding[Document s, Document t, string declareType] -> Document (
     var duplicate, FALSE;
     var missing, FALSE;
     """
+    {
     state := s.root.(map[string]any)
     scopes := state["scopes"].([]map[string]any)
     if declareType != "" {
@@ -135,6 +140,7 @@ fn inkBinding[Document s, Document t, string declareType] -> Document (
         }
         _, exists := binding.root.(map[string]any)["slot"]
         missing = !exists
+    }
     }
     """, run;
     cmp duplicate, TRUE;
@@ -155,7 +161,9 @@ fn inkHeader[Document s] -> Document (
     set f, name, "name";
     set f, t, "token";
     """
+    {
     f.root.(map[string]any)["params"]=[]any{}
+    }
     """, run;
     expect!("(");
     takeIf!(")",result);
@@ -165,8 +173,10 @@ paramLoop:
     call typ, inkType(s);
     set param, typ, "type";
     """
+    {
     info:=f.root.(map[string]any)
     info["params"]=append(info["params"].([]any),param.root)
+    }
     """, run;
     takeIf!(")",result);
     expect!(",");
@@ -376,8 +386,10 @@ fn inkBlock[Document s] -> bool (
     var (returns, FALSE; ok, FALSE; t, Document{};)
     expect!("{");
     """
+    {
     state:=s.root.(map[string]any)
     state["scopes"]=append(state["scopes"].([]map[string]any),map[string]any{})
+    }
     """, run;
 next:
     takeIf!("}",done);
@@ -390,9 +402,11 @@ statement:
     jmp next;
 done:
     """
+    {
     state:=s.root.(map[string]any)
     scopes:=state["scopes"].([]map[string]any)
     state["scopes"]=scopes[:len(scopes)-1]
+    }
     """, run;
     push ret, returns;
 )
@@ -554,10 +568,12 @@ fn inkParse[Document tokens] -> Document (
         returns, FALSE;
     )
     """
+    {
     s.root=map[string]any{
         "tokens":tokens.root, "pos":0, "slots":0, "depth":0,
         "result":"", "functions":map[string]any{}, "code":[]any{},
         "checks":[]any{}, "scopes":[]map[string]any{{}},
+    }
     }
     """, run;
     countof count, tokens;
@@ -637,11 +653,14 @@ function:
     get typ, f, "result";
     set s, typ, "result";
     """
+    {
     state:=s.root.(map[string]any)
     state["outer"]=state["scopes"]
     state["scopes"]=[]map[string]any{{}}
+    }
     """, run;
     countof count, f, "params";
+    set skip, count, "params";
     mov index, 0;
     repeat count (
         get param, f, "params", index;
@@ -656,21 +675,26 @@ function:
 returned:
     get slots, s, "slots";
     set f, slots, "locals";
+    set skip, slots, "locals";
     set s, outer, "slots";
     set s, "", "result";
     """
+    {
     state:=s.root.(map[string]any)
     state["scopes"]=state["outer"]
+    }
     """, run;
     patch!(skip);
     jmp next;
 finish:
     emit!("end",0);
     """
+    {
     state:=s.root.(map[string]any)
     delete(state,"outer")
     delete(state,"scopes")
     delete(state,"tokens")
+    }
     """, run;
     push ret, s;
 )

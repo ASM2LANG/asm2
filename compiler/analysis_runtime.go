@@ -163,24 +163,24 @@ asmLabel_valid:
 func asmInkEmit(asmParam_s asmDocument, asmParam_t asmDocument, asmParam_op string, asmParam_n int) (asmRet asmDocument) {
 	var ins asmDocument = asmDocument{root: map[string]any{}}
 	_ = ins
-	{
 
+	{
 		state := asmParam_s.root.(map[string]any)
 		src := asmParam_t.root.(map[string]any)
 		ins.root = map[string]any{"op": asmParam_op, "n": asmParam_n, "file": src["file"], "line": src["line"], "column": src["column"]}
 		state["code"] = append(state["code"].([]any), ins.root)
-
 	}
+
 	asmRet = ins
 	return
 }
 func asmInkRequire(asmParam_s asmDocument, asmParam_t asmDocument, asmParam_want string, asmParam_got string) {
-	{
 
+	{
 		state := asmParam_s.root.(map[string]any)
 		state["checks"] = append(state["checks"].([]any), map[string]any{"token": asmParam_t.root, "want": asmParam_want, "got": asmParam_got})
-
 	}
+
 }
 func asmInkBinding(asmParam_s asmDocument, asmParam_t asmDocument, asmParam_declareType string) (asmRet asmDocument) {
 	var binding asmDocument
@@ -196,8 +196,8 @@ func asmInkBinding(asmParam_s asmDocument, asmParam_t asmDocument, asmParam_decl
 	_ = duplicate
 	missing = false
 	_ = missing
-	{
 
+	{
 		state := asmParam_s.root.(map[string]any)
 		scopes := state["scopes"].([]map[string]any)
 		if asmParam_declareType != "" {
@@ -217,8 +217,8 @@ func asmInkBinding(asmParam_s asmDocument, asmParam_t asmDocument, asmParam_decl
 			_, exists := binding.root.(map[string]any)["slot"]
 			missing = !exists
 		}
-
 	}
+
 	{
 		var asmLeft, asmRight bool = duplicate, true
 		if asmLeft != asmRight {
@@ -261,11 +261,11 @@ func asmInkHeader(asmParam_s asmDocument) (asmRet asmDocument) {
 	asmMust(asmFile("get", &name, t, "text"))
 	asmMust(asmFile("set", &f, name, "name"))
 	asmMust(asmFile("set", &f, t, "token"))
+
 	{
-
 		f.root.(map[string]any)["params"] = []any{}
-
 	}
+
 	asmInkExpect(asmParam_s, "(")
 	ok = asmInkTake(asmParam_s, ")")
 	{
@@ -279,12 +279,12 @@ asmLabel_paramLoop:
 	asmInkExpect(asmParam_s, ":")
 	typ = asmInkType(asmParam_s)
 	asmMust(asmFile("set", &param, typ, "type"))
-	{
 
+	{
 		info := f.root.(map[string]any)
 		info["params"] = append(info["params"].([]any), param.root)
-
 	}
+
 	ok = asmInkTake(asmParam_s, ")")
 	{
 		var asmLeft, asmRight bool = ok, true
@@ -790,12 +790,12 @@ func asmInkBlock(asmParam_s asmDocument) (asmRet bool) {
 	t = asmDocument{root: map[string]any{}}
 	_ = t
 	asmInkExpect(asmParam_s, "{")
-	{
 
+	{
 		state := asmParam_s.root.(map[string]any)
 		state["scopes"] = append(state["scopes"].([]map[string]any), map[string]any{})
-
 	}
+
 asmLabel_next:
 	ok = asmInkTake(asmParam_s, "}")
 	{
@@ -816,13 +816,13 @@ asmLabel_statement:
 	returns = asmInkStatement(asmParam_s)
 	goto asmLabel_next
 asmLabel_done:
-	{
 
+	{
 		state := asmParam_s.root.(map[string]any)
 		scopes := state["scopes"].([]map[string]any)
 		state["scopes"] = scopes[:len(scopes)-1]
-
 	}
+
 	asmRet = returns
 	return
 }
@@ -1110,7 +1110,7 @@ func asmInkParse(asmParam_tokens asmDocument) (asmRet asmDocument) {
 	var outer int
 	var returns bool
 	var asmRepeat3585 int
-	var asmRepeat4174 int
+	var asmRepeat4181 int
 	s = asmDocument{root: map[string]any{}}
 	_ = s
 	t = asmDocument{root: map[string]any{}}
@@ -1155,15 +1155,15 @@ func asmInkParse(asmParam_tokens asmDocument) (asmRet asmDocument) {
 	_ = outer
 	returns = false
 	_ = returns
-	{
 
+	{
 		s.root = map[string]any{
 			"tokens": asmParam_tokens.root, "pos": 0, "slots": 0, "depth": 0,
 			"result": "", "functions": map[string]any{}, "code": []any{},
 			"checks": []any{}, "scopes": []map[string]any{{}},
 		}
-
 	}
+
 	asmMust(asmFile("countof", &count, asmParam_tokens))
 	asmRepeat3585 = count
 	for ; asmRepeat3585 > 0; asmRepeat3585-- {
@@ -1365,17 +1365,18 @@ asmLabel_function:
 	asmMust(asmFile("set", &s, 0, "slots"))
 	asmMust(asmFile("get", &typ, f, "result"))
 	asmMust(asmFile("set", &s, typ, "result"))
-	{
 
+	{
 		state := s.root.(map[string]any)
 		state["outer"] = state["scopes"]
 		state["scopes"] = []map[string]any{{}}
-
 	}
+
 	asmMust(asmFile("countof", &count, f, "params"))
+	asmMust(asmFile("set", &skip, count, "params"))
 	index = 0
-	asmRepeat4174 = count
-	for ; asmRepeat4174 > 0; asmRepeat4174-- {
+	asmRepeat4181 = count
+	for ; asmRepeat4181 > 0; asmRepeat4181-- {
 		asmMust(asmFile("get", &param, f, "params", index))
 		asmMust(asmFile("get", &typ, param, "type"))
 		binding = asmInkBinding(s, param, typ)
@@ -1392,27 +1393,28 @@ asmLabel_function:
 asmLabel_returned:
 	asmMust(asmFile("get", &slots, s, "slots"))
 	asmMust(asmFile("set", &f, slots, "locals"))
+	asmMust(asmFile("set", &skip, slots, "locals"))
 	asmMust(asmFile("set", &s, outer, "slots"))
 	asmMust(asmFile("set", &s, "", "result"))
-	{
 
+	{
 		state := s.root.(map[string]any)
 		state["scopes"] = state["outer"]
-
 	}
+
 	asmMust(asmFile("countof", &pc, s, "code"))
 	asmMust(asmFile("set", &skip, pc, "n"))
 	goto asmLabel_next
 asmLabel_finish:
 	ins = asmInkEmit(s, t, "end", 0)
-	{
 
+	{
 		state := s.root.(map[string]any)
 		delete(state, "outer")
 		delete(state, "scopes")
 		delete(state, "tokens")
-
 	}
+
 	asmRet = s
 	return
 }
@@ -1430,8 +1432,8 @@ func asmInkCheck(asmParam_s asmDocument) (asmRet asmDocument) {
 	var typ string
 	var name string
 	var level int
-	var asmRepeat4396 int
-	var asmRepeat4474 int
+	var asmRepeat4410 int
+	var asmRepeat4488 int
 	plan = asmDocument{root: map[string]any{}}
 	_ = plan
 	t = asmDocument{root: map[string]any{}}
@@ -1459,8 +1461,8 @@ func asmInkCheck(asmParam_s asmDocument) (asmRet asmDocument) {
 	level = 0
 	_ = level
 	asmMust(asmFile("countof", &count, asmParam_s, "checks"))
-	asmRepeat4396 = count
-	for ; asmRepeat4396 > 0; asmRepeat4396-- {
+	asmRepeat4410 = count
+	for ; asmRepeat4410 > 0; asmRepeat4410-- {
 		asmMust(asmFile("get", &t, asmParam_s, "checks", i, "token"))
 		asmMust(asmFile("get", &want, asmParam_s, "checks", i, "want"))
 		asmMust(asmFile("get", &got, asmParam_s, "checks", i, "got"))
@@ -1476,8 +1478,8 @@ func asmInkCheck(asmParam_s asmDocument) (asmRet asmDocument) {
 	}
 	asmMust(asmFile("countof", &count, asmParam_s, "code"))
 	i = 0
-	asmRepeat4474 = count
-	for ; asmRepeat4474 > 0; asmRepeat4474-- {
+	asmRepeat4488 = count
+	for ; asmRepeat4488 > 0; asmRepeat4488-- {
 		asmMust(asmFile("get", &ins, asmParam_s, "code", i))
 		asmMust(asmFile("get", &op, ins, "op"))
 		{

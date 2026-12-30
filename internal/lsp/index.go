@@ -92,6 +92,12 @@ func tokens(text string) []token {
 }
 
 var help = map[string]string{
+	"declare":          "Place triple-quoted Go declarations at package scope.",
+	"ordered":          "%T: ordered   Integer, floating-point or string type register.",
+	"number":           "%T: number   Integer or floating-point type register.",
+	"integer":          "%T: integer   Integer type register.",
+	"comparable":       "%T: comparable   Supports equality and inequality.",
+	"any":              "%T: any   Unconstrained type register.",
 	"token":            "token name, value;   Declare a positioned token rule.",
 	"lex":              "lex tokens, source, filename, rule, ...;   Scan text with custom token rules.",
 	"staticly_analyze": "staticly_analyze result, tokens, @parse, @check;   Chain Document passes. Omit passes for Ink.",
@@ -189,6 +195,15 @@ func index(ts []token) ([]symbol, []int, []block) {
 			}
 			blocks = append(blocks, block{parent, depth + 1, t.text == "fn"})
 			j := i + 3
+			if t.text == "fn" && at(j) == "%" {
+				for j < len(ts) && at(j) != "]" {
+					if at(j) == "%" {
+						add(j+1, 26, "type register %"+at(j+1), child)
+					}
+					j++
+				}
+				j += 2
+			}
 			brackets := 1
 			for ; j < len(ts) && brackets > 0; j++ {
 				if at(j) == "[" {

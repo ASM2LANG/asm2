@@ -65,6 +65,9 @@ func (p *project) define(c *compiler) {
 			}
 		}
 		if t.tok == "%" && (i == 0 || m.body[i-1].tok != "%") {
+			if i+1 < len(m.body) && m.body[i+1].kind == scanner.Ident {
+				continue
+			}
 			if i+2 >= len(m.body) || m.body[i+1].tok != "%" || m.body[i+2].kind != scanner.Ident {
 				fail(t.pos, "expected %%%% followed by a macro-local name")
 			}
@@ -150,6 +153,11 @@ func (p *project) expand(ts []lexeme, active map[string]bool) {
 				p.budget -= len(arg)
 				body = append(body, arg...)
 			case "%":
+				if m.body[i+1].tok != "%" {
+					p.budget--
+					body = append(body, t)
+					break
+				}
 				i += 2
 				t.kind = scanner.Ident
 				local := m.body[i].tok

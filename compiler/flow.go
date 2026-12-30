@@ -12,6 +12,7 @@ type local struct {
 }
 
 type scope struct {
+	types           typeRegisters
 	locals          []local
 	symbols, params map[string]string
 	closures        map[string]signature
@@ -109,7 +110,7 @@ func (c *compiler) compare() {
 	for branches[c.tok] != "" {
 		c.start = c.pos
 		op := branches[c.tok]
-		if op != "==" && op != "!=" && left.typ != "int" && left.typ != "float64" && left.typ != "string" {
+		if op != "==" && op != "!=" && left.typ != "int" && left.typ != "float64" && left.typ != "string" && c.types.bounds[left.typ] == "" {
 			fail(c.start, "cannot order values of type %s", left.typ)
 		}
 		c.next()
@@ -121,19 +122,25 @@ func (c *compiler) compare() {
 var shortTypes = map[string]string{"int": "int", "string": "string", "float": "float64", "bool": "bool", "atom": "asmAtom"}
 
 type signature struct {
-	args   []string
-	result string
+	registers typeRegisters
+	args      []string
+	result    string
 }
 type callSite struct {
-	name string
-	pos  scanner.Position
+	explicit []string
+	name     string
+	pos      scanner.Position
 	signature
 }
 
 func (c *compiler) functionHeader(n string) (string, signature) {
+	regs, typeDecl := c.registers()
+	if typeDecl != "" {
+		c.types = regs
+	}
 	c.expect("[")
 	var params []string
-	var sig signature
+	sig := signature{registers: regs}
 	if !c.take("]") {
 		for {
 			typ := c.fieldType()
@@ -148,7 +155,7 @@ func (c *compiler) functionHeader(n string) (string, signature) {
 			c.expect(",")
 		}
 	}
-	header := "func asmFn_" + n + "(" + strings.Join(params, ",") + ")"
+	header := "func asmFn_" + n + typeDecl + "(" + strings.Join(params, ",") + ")"
 	if c.take("-") {
 		c.expect(">")
 		if !c.take("void") {
@@ -180,9 +187,15 @@ func (c *compiler) function(closure bool) {
 	}
 	outer := c.scope
 	c.scope = newScope()
+	if closure {
+		c.types = outer.types
+	}
 	header, sig := c.functionHeader(n)
 	c.result = sig.result
 	if closure {
+		if len(sig.registers.names) > 0 {
+			fail(start, "closures cannot declare type registers")
+		}
 		// Declare storage separately so recursion works and a jump can skip
 		// initialization without crossing a Go declaration.
 		outer.closures[n] = sig
@@ -256,7 +269,7 @@ func (c *compiler) call() {
 	var dest value
 	// A bare function name followed by '(' is a void call.
 	n := c.ident()
-	if c.tok != "(" && (c.tok != "." || c.symbols[n] != "") {
+	if c.tok != "(" && ((c.tok != "." && c.tok != "[") || c.symbols[n] != "") {
 		var member string
 		dest, member = c.refOrMethod(n, c.start)
 		if member != "" {
@@ -268,7 +281,7 @@ func (c *compiler) call() {
 		c.expect(",")
 		n = c.ident()
 	}
-	if c.tok == "." || c.tok == "[" {
+	if c.tok == "." {
 		if c.symbols[n] != "" {
 			receiver, member := c.refOrMethod(n, c.start)
 			if member == "" {
@@ -289,6 +302,9 @@ func (c *compiler) call() {
 		return
 	}
 	site := callSite{name: n, pos: c.start, signature: signature{result: dest.typ}}
+	if c.tok == "[" {
+		site.explicit = c.typeArguments()
+	}
 	var args []string
 	for _, arg := range c.arguments() {
 		args = append(args, arg.code)
@@ -301,6 +317,9 @@ func (c *compiler) call() {
 		target = name(n)
 	} else {
 		c.calls = append(c.calls, site)
+	}
+	if len(site.explicit) > 0 {
+		target += "[" + strings.Join(site.explicit, ",") + "]"
 	}
 	code := target + "(" + strings.Join(args, ",") + ")"
 	if dest.code != "" {
@@ -322,6 +341,16 @@ func (c *compiler) checkCalls() {
 func checkCall(call callSite, sig signature) {
 	if len(sig.args) != len(call.args) {
 		fail(call.pos, "%s expects %d arguments, got %d", call.name, len(sig.args), len(call.args))
+	}
+	if len(call.explicit) > 0 {
+		sig.registers.bind(call.explicit, call.pos)
+	}
+	if len(sig.registers.names) > 0 {
+		// Go infers type arguments from operands and checks constraints.
+		if (call.result == "") != (sig.result == "") {
+			fail(call.pos, "%s result requires %s", call.name, resultDestination(sig.result))
+		}
+		return
 	}
 	for i, t := range sig.args {
 		if t != call.args[i] {

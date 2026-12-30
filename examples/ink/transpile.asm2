@@ -1,0 +1,18 @@
+import "grammar.asm2";
+import "backend.asm2";
+alias system, "os";
+
+var path, "demo.ink";
+"""
+if len(system.Args) == 2 { path = system.Args[1] }
+""", run;
+token say, "print";
+var source, "";
+var tokens, Document{};
+var plan, Document{};
+var output, "";
+readfile source, path;
+lex tokens, source, path, say;
+staticly_analyze plan, tokens, @inkParse, @inkCheck;
+call output, inkTranspile(plan);
+fmt.Print(output);

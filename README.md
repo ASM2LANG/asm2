@@ -40,6 +40,25 @@ statement or type definition. Only `run` executes the program.
 Go callers can use `compiler.Compile(filename, source)` from `asm2/lang/compiler`.
 It returns formatted Go bytes and an error. Source diagnostics use `*compiler.Error`.
 
+## Building executables
+
+`build` accepts an Ink file, an asm2 file or an asm2 project directory.
+Use `-o` to choose the executable path. To inspect the intermediate files,
+run each step separately.
+
+```sh
+go run . build -o /tmp/ink-demo examples/ink/demo.ink
+/tmp/ink-demo
+
+go run . transpile examples/ink/demo.ink > /tmp/demo.asm2
+go run . transpile /tmp/demo.asm2 > /tmp/demo.go
+go build -o /tmp/manual-demo /tmp/demo.go
+```
+
+The [Ink backend](examples/ink/backend.asm2) is written in asm2.
+`compiler.TranspileInk(filename, source)` returns asm2 bytes and an error.
+See [Compiling Ink](examples/ink/README.md#compiling-ink) to edit the backend.
+
 ## Projects and imports
 
 Use `main.asm2` as the entry file when passing a directory. A file path
@@ -208,28 +227,87 @@ nil on success. Failed reads leave the destination unchanged. Without
 `try`, errors go to stderr and the program exits with status 1. File access
 happens at runtime. The CLI runs from the entry file's directory.
 
+## Type registers
+
+Use `%T` for a type parameter. A function lists type registers before its
+ordinary parameters. Each register defaults to `any`. The other constraints
+are `comparable`, `integer`, `number` (integers and floats) and `ordered`
+(numbers and strings).
+
+```asm2
+construction Pair[%A, %B] (left, %A; right, %B;)
+
+fn twice[%T: number][%T x] -> %T (
+    add x, x;
+    push ret, x;
+)
+
+var p, Pair[string,int]{left:"score",right:12};
+var n, 0;
+call n, twice[int](p.right);
+call n, twice(n);
+say p.left, n;
+```
+
+Supply construction types explicitly. Function calls can infer type arguments
+from operands. Use `@twice[int]` to pass a specialized callback.
+See [generic.asm2](examples/generic.asm2) for a comparison and jump example.
+
 ## Inline Go
 
-Put Go statements between triple quotes and finish with `, run;`.
+Use `, run;` for Go statements inside the current function and `, declare;`
+at the top level for package declarations such as types, methods and functions.
+Both forms accept ordinary Go imports, including grouped and renamed imports.
+The compiler collects imports into the generated Go file.
 
 ```asm2
 alias str, "strings";
+"""
+import "fmt"
+func upper(s string) string { return {str}.ToUpper(s) }
+""", declare;
+
 var greeting, "hello";
 """
-greeting = str.ToUpper(greeting)
+message := upper(greeting)
+""", run;
+"""
+greeting = message + "!"
 fmt.Println(greeting)
+""", run;
+say greeting;
+```
+
+Go locals remain visible to later Go blocks in the same scope. Wrap statements
+in explicit Go braces for a private scope. Declare shared values in asm2 so
+both languages can refer to them. Standard Go scope, types and argument counts
+apply. Each fragment must be complete in its context. The compiler supplies
+`package main` and the entry point.
+
+Use `{alias}.Member` or `alias.Member` for an asm2 package alias. Strings
+and comments are left alone. Standard library packages with unique short
+names are available directly. Other dependencies must be resolvable from
+the project's Go module. Raylib and raygui have built-in short paths.
+
+```asm2
+alias rl, "raylib";
+alias gui, "raygui";
+"""
+{rl}.InitWindow(480, 240, "asm2")
+defer {rl}.CloseWindow()
+for !{rl}.WindowShouldClose() {
+    {rl}.BeginDrawing()
+    {rl}.ClearBackground({rl}.RayWhite)
+    {gui}.Button({rl}.NewRectangle(140, 92, 200, 56), "Hello")
+    {rl}.EndDrawing()
+}
 """, run;
 ```
 
-The block compiles inside the surrounding function. It can read and update
-asm2 locals and parameters. Declare packages with `alias` outside the block.
-`fmt` is also available directly. Variables introduced inside the block
-stay local to it. The compiler parses and type-checks the Go before execution.
-A triple quote ends the block even inside a Go string or comment.
+Run the [click counter](examples/raygui.asm2) with `go run . run examples/raygui.asm2`.
 
 **Only run trusted asm2 source.** Inline Go runs with the program's full
-permissions. This feature accepts literal source code only. Reading a file
-into a string cannot turn that string into a Go block.
+permissions. Blocks accept literal source only.
 
 Use `go run . run path/to/main.asm2 -- arg1 arg2` to pass program arguments.
 The [Ink entry point](examples/ink/main.asm2) reads them with an alias for

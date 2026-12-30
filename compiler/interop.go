@@ -148,8 +148,8 @@ func (c *compiler) packagePath() string {
 	if err != nil || !packagePath.MatchString(path) || path == "all" || path == "std" || path == "cmd" {
 		fail(c.pos, "invalid Go package path")
 	}
-	if path == "raylib" {
-		path = "github.com/gen2brain/raylib-go/raylib"
+	if path == "raylib" || path == "raygui" {
+		path = "github.com/gen2brain/raylib-go/" + path
 	}
 	c.next()
 	return path
