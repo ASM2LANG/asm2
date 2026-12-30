@@ -1,2 +1,109 @@
 # asm2
-A another vibecoded experiment
+
+asm2 is an experimental, statically typed language that compiles to standalone Go.
+Each instruction puts its destination first. Statements run in order inside
+a generated `main` function.
+
+```asm2
+var x, 10;
+const step, 2;
+add x, step;
+mul x, 3;
+print x;  // 36
+```
+
+## Try it
+
+Use the Go toolchain specified in `go.mod`. No external packages are required.
+
+```sh
+go run . run examples/hello.asm2
+go run . check examples/robot.asm2
+go run . transpile examples/robot.asm2 > /tmp/robot.go
+go run /tmp/robot.go
+go test ./...
+```
+
+To build the CLI, run `go build -o asm2 .`. All three commands accept
+`-` for standard input. For example, an agent can check generated source with
+`printf 'var x, 10; add x, 1;' | ./asm2 check -`.
+A successful check is silent. Errors go to stderr with a nonzero exit status
+and a `file:line:column` location. Type errors can point to the start of a
+statement or type definition. Only `run` executes the program.
+
+Go callers can use `compiler.Compile(filename, source)` from `asm2/lang/compiler`.
+It returns formatted Go bytes and an error. Source diagnostics use `*compiler.Error`.
+
+## Declarations
+
+```asm2
+var (
+    score, 10;
+    label, "player";
+    state, .ready;
+    speed, 1.25;
+)
+const (
+    enabled, TRUE;
+    flag, .false;
+)
+```
+
+The initializer fixes the type. Declare names before use. Each declaration or
+instruction ends in a semicolon. Parenthesized groups allow an optional final
+semicolon after the closing parenthesis. Use `//`, `/* ... */`, or an em dash
+for comments. A dash followed by a space after a semicolon also starts a comment.
+
+| Type | Example | Go representation |
+| --- | --- | --- |
+| Atom | `.false` | distinct named string type |
+| String | `"hello"` or `“hello”` | string |
+| Integer | `-42` | int |
+| Float | `1.11` | float64 |
+| Bool | `TRUE` or `FALSE` | bool |
+| Array | `[4, 8]` | [2]int |
+| Construction | `Point{x: 4, y: 8}` | named struct |
+| Enumeration | `Mode.Idle` | named string type with typed constants |
+
+Atoms are symbolic names. The atom `.false`, the string `"false"`, and the
+boolean `FALSE` print alike but have different types. Straight quotes support
+Go escapes. Curly quotes preserve the enclosed text literally.
+Constants require Go-compatible constant values. Arrays and constructions use
+`var`. Go identifiers such as `bool` are automatically escaped in generated code.
+
+## Instructions
+
+| Instruction | Effect |
+| --- | --- |
+| `mov x, y;` | Copy y into x |
+| `add x, y;` | Add y to x or concatenate strings |
+| `sub x, y;` | Subtract y from x |
+| `mul x, y;` | Multiply x by y |
+| `div x, y;` | Divide x by y, truncating integer results toward zero |
+| `print x, y;` | Print space-separated values and a newline |
+
+Both operands must have the same type. A destination can be a variable,
+a field, or an indexed element. Array literals are nonempty and homogeneous.
+Length is part of the type. Indexing starts at zero.
+
+## Constructions and enumerations
+
+```asm2
+enum Mode (
+    Idle;
+    Moving;
+)
+construction Robot (
+    id, Atom;
+    mode, Mode;
+    position, [2]Integer;
+)
+var bot, Robot{id: .scout, mode: Mode.Idle, position: [0, 0]};
+mov bot.mode, Mode.Moving;
+add bot.position[0], 4;
+print bot.mode, bot.position; // Moving [4 0]
+```
+
+Omitted fields receive Go zero values, including an empty string for an
+uninitialized enum. The current version supports straight-line programs.
+There are no jumps, loops, functions, or general infix expressions yet.

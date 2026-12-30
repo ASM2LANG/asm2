@@ -1,0 +1,19 @@
+enum Mode (
+    Idle;
+    Moving;
+)
+
+construction Robot (
+    id, Atom;
+    mode, Mode;
+    position, [2]Integer;
+)
+
+var x, 4;
+mul x, 3;
+var point, [x, -2];
+var robot, Robot{id: .scout, mode: Mode.Moving, position: point};
+print robot;
+add robot.position[1], 5;
+mov robot.mode, Mode.Idle;
+print robot.mode, robot.position;

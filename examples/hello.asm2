@@ -1,0 +1,17 @@
+var x, 10;
+const z, “string”;
+
+var (
+    zz, 10;
+    yz, “string”;
+    zz1, .atom; — atoms are written like this
+    xx1, 1.11;
+)
+const (
+    xc, “sds”;
+    xcxc, .false;
+    bool, TRUE; - Boolean values are written like this
+)
+
+add x, zz;
+print x, z, yz, zz1, xx1, xc, xcxc, bool;

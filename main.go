@@ -1,0 +1,57 @@
+package main
+
+import (
+	"asm2/lang/compiler"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+)
+
+func main() {
+	if err := run(os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+func run(args []string) error {
+	if len(args) != 2 || (args[0] != "transpile" && args[0] != "run" && args[0] != "check") {
+		return fmt.Errorf("usage: asm2 <transpile|check|run> <file.asm2|->")
+	}
+	file := args[1]
+	var input []byte
+	var err error
+	if file == "-" {
+		input, err = io.ReadAll(os.Stdin)
+	} else {
+		input, err = os.ReadFile(file)
+	}
+	if err != nil {
+		return err
+	}
+	src, err := compiler.Compile(file, string(input))
+	if err != nil {
+		return err
+	}
+	switch args[0] {
+	case "transpile":
+		_, err = os.Stdout.Write(src)
+		return err
+	case "check":
+		return nil
+	}
+	dir, err := os.MkdirTemp("", "asm2-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	path := filepath.Join(dir, "main.go")
+	if err := os.WriteFile(path, src, 0600); err != nil {
+		return err
+	}
+	cmd := exec.Command("go", "run", path)
+	cmd.Stdout, cmd.Stderr, cmd.Stdin = os.Stdout, os.Stderr, os.Stdin
+	return cmd.Run()
+}
