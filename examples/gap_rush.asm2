@@ -2,7 +2,6 @@
 // The ship's center is x. Its collision box is 32 by 32 at y = 480.
 
 alias rl, "raylib";
-alias str, "strconv";
 
 fn steer[int x, bool left, bool right] -> int (
     cmp left, FALSE;
@@ -201,8 +200,8 @@ grid:
     rl.DrawRectangle(0, 544, 800, 56, night);
     rl.DrawRectangle(24, 62, 752, 2, rail);
     rl.DrawRectangle(24, 544, 752, 2, rail);
-    var points, str.Itoa(score);
-    var record, str.Itoa(best);
+    var points, strconv.Itoa(score);
+    var record, strconv.Itoa(best);
     rl.DrawText("GAP RUSH", 26, 18, 30, mint);
     rl.DrawText("SCORE", 430, 23, 20, dust);
     rl.DrawText(points, 516, 18, 30, ice);

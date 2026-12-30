@@ -79,8 +79,11 @@ func (c *compiler) block(inFunction bool) {
 		if inFunction && (op == "fn" || op == "enum" || op == "construction" || op == "alias") {
 			fail(c.start, "definitions must be at top level")
 		}
-		if path := c.goPackages.paths[op]; path != "" && c.tok == "." {
-			code, _ := c.goInvocation(path)
+		// A dot after cmp or print can introduce an atom.
+		implicit := op != "cmp" && op != "print" && c.symbols[op] == ""
+		if kind == scanner.Ident && c.tok == "." && (implicit || c.goPackages.paths[op] != "") {
+			code, _ := c.goInvocation(c.goMember(op))
+			c.expect(";")
 			c.emit(code)
 			continue
 		}
@@ -236,6 +239,10 @@ func (c *compiler) fresh() string {
 }
 func (c *compiler) emit(s string) { c.body = append(c.body, s); c.bodyPos = append(c.bodyPos, c.start) }
 func (c *compiler) declare(op string) {
+	if op == "var" && c.take("[") {
+		c.goResults()
+		return
+	}
 	// The initializer still sees the parameter when a local shadows it.
 	var n string
 	if c.params[c.tok] != "" {
@@ -247,13 +254,11 @@ func (c *compiler) declare(op string) {
 	var v value
 	if op == "var" && c.tok == "call_from_go" && c.symbols[c.tok] == "" {
 		c.next()
-		v = c.goInitializer(c.packagePath())
-	} else if op == "var" && c.goPackages.paths[c.tok] != "" {
-		v = c.goInitializer(c.packagePath())
+		v = c.goValue(c.goTarget())
 	} else {
 		v = c.expr()
-		c.expect(";")
 	}
+	c.expect(";")
 	delete(c.params, n)
 	c.symbols[n] = v.typ
 	c.emit(op + " " + name(n) + " " + v.typ + " = " + v.code)
@@ -410,6 +415,13 @@ func (c *compiler) expr() value {
 			}
 			return value{name(t) + "{" + strings.Join(fields, ",") + "}", name(t)}
 		}
+		if c.symbols[t] == "" {
+			c.next()
+			if c.tok == "." {
+				return c.goValue(c.goMember(t))
+			}
+			fail(p, "unknown variable or constant %q", t)
+		}
 		return c.reference()
 	}
 	fail(p, "expected value, got %q", t)
@@ -477,7 +489,11 @@ func (c *compiler) generate() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := (&types.Config{Importer: c.goPackages.loader}).Check("main", fs, []*ast.File{file}, nil); err != nil {
+	// A nested Go result may have a type from a third package. Only keep
+	// that import if the generated code actually names the type.
+	info := &types.Info{Uses: map[*ast.Ident]types.Object{}}
+	config := types.Config{Importer: c.goPackages.loader, DisableUnusedImportCheck: true}
+	if _, err := config.Check("main", fs, []*ast.File{file}, info); err != nil {
 		if e, ok := err.(types.Error); ok {
 			i := fs.Position(e.Pos).Line - 1
 			if i >= 0 && i < len(positions) {
@@ -486,12 +502,27 @@ func (c *compiler) generate() ([]byte, error) {
 		}
 		return nil, err
 	}
+	used := map[string]bool{}
+	for _, obj := range info.Uses {
+		if pkg, ok := obj.(*types.PkgName); ok {
+			used[pkg.Name()] = true
+		}
+	}
+	printer := c.goPackages.aliases["fmt"]
+	for i, imp := range file.Imports {
+		if !used[imp.Name.Name] && !(c.prints && imp.Name.Name == printer) {
+			lines[i+1] = ""
+		}
+	}
 	lines[stub] = ""
 	if c.prints {
-		lines[0] += "\nimport \"fmt\""
+		if printer == "" {
+			printer = "fmt"
+			lines[0] += "\nimport \"fmt\""
+		}
 		for i, line := range lines {
 			if strings.HasPrefix(line, "asmPrint(") {
-				lines[i] = "fmt.Println" + line[len("asmPrint"):]
+				lines[i] = printer + ".Println" + line[len("asmPrint"):]
 			}
 		}
 	}

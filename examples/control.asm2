@@ -15,5 +15,5 @@ done:
 )
 
 fn report[int answer] (
-    call_from_go "fmt".Println("5! =", answer);
+    fmt.Println("5! =", answer);
 )

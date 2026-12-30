@@ -82,7 +82,11 @@ var branches = map[string]string{"je": "==", "jne": "!=", "jl": "<", "jle": "<="
 func (c *compiler) compare() {
 	left := c.expr()
 	c.expect(",")
-	right := c.expr()
+	compareNil := c.symbols["nil"] == "" && c.take("nil")
+	right := value{"nil", left.typ}
+	if !compareNil {
+		right = c.expr()
+	}
 	c.expect(";")
 	if left.typ != right.typ {
 		fail(c.start, "cmp requires matching types, got %s and %s", left.typ, right.typ)
@@ -92,7 +96,13 @@ func (c *compiler) compare() {
 	}
 	// Scope temporaries so an unrelated jump never crosses their declarations.
 	c.emit("{")
-	c.emit("var asmLeft, asmRight " + left.typ + " = " + left.code + ", " + right.code)
+	rhs := "asmRight"
+	if compareNil {
+		c.emit("var asmLeft " + left.typ + " = " + left.code)
+		rhs = "nil"
+	} else {
+		c.emit("var asmLeft, asmRight " + left.typ + " = " + left.code + ", " + right.code)
+	}
 	for branches[c.tok] != "" {
 		c.start = c.pos
 		op := branches[c.tok]
@@ -100,7 +110,7 @@ func (c *compiler) compare() {
 			fail(c.start, "cannot order values of type %s", left.typ)
 		}
 		c.next()
-		c.emit("if asmLeft " + op + " asmRight { goto " + c.target() + " }")
+		c.emit("if asmLeft " + op + " " + rhs + " { goto " + c.target() + " }")
 	}
 	c.emit("}")
 }
@@ -186,7 +196,6 @@ func (c *compiler) arguments() []value {
 			c.expect(",")
 		}
 	}
-	c.expect(";")
 	return args
 }
 
@@ -194,26 +203,24 @@ func (c *compiler) call() {
 	var dest value
 	// A bare function name followed by '(' is a void call.
 	n := c.ident()
-	if c.tok != "(" && c.goPackages.paths[n] == "" {
+	if c.tok != "(" && (c.tok != "." || c.symbols[n] != "") {
 		dest = c.referenceTail(n, c.start)
 		c.expect(",")
 		n = c.ident()
 	}
 	if c.tok == "." {
-		path := c.goPackages.paths[n]
-		if path == "" {
-			fail(c.start, "unknown package alias %q", n)
-		}
+		path, member := c.goMember(n)
 		if dest.code == "" {
-			code, _ := c.goInvocation(path)
+			code, _ := c.goInvocation(path, member)
 			c.emit(code)
 		} else {
-			result := c.goInitializer(path)
+			result := c.goValue(path, member)
 			if result.typ != dest.typ {
 				fail(c.start, "destination requires %s, got %s", dest.typ, result.typ)
 			}
 			c.emit(dest.code + " = " + result.code)
 		}
+		c.expect(";")
 		return
 	}
 	site := callSite{name: n, pos: c.start, signature: signature{result: dest.typ}}
@@ -222,6 +229,7 @@ func (c *compiler) call() {
 		args = append(args, arg.code)
 		site.args = append(site.args, arg.typ)
 	}
+	c.expect(";")
 	c.calls = append(c.calls, site)
 	code := "asmFn_" + n + "(" + strings.Join(args, ",") + ")"
 	if dest.code != "" {

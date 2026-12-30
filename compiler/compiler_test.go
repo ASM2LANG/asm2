@@ -47,6 +47,7 @@ func TestErrors(t *testing.T) {
 func TestPrograms(t *testing.T) {
 	cases := map[string]string{
 		"control": "5! = 120\n",
+		"stdlib":  "DISTANCE = 42 m\nInvalid distance oops\nArea = 28.27\nstdlib.asm2\n",
 		"hello":   "20 string string atom 1.11 sds false true\n",
 		"robot":   "{scout Moving [12 -2]}\nIdle [12 3]\n",
 		"math":    "5\n",

@@ -19,13 +19,15 @@ Use the Go toolchain specified in `go.mod`. The compiler uses the standard libra
 ```sh
 go run . run examples/hello.asm2
 go run . run examples/control.asm2
+go run . run examples/stdlib.asm2
+go run . stdlib
 go run . check examples/robot.asm2
 go run . transpile examples/robot.asm2 > /tmp/robot.go
 go run /tmp/robot.go
 go test ./...
 ```
 
-To build the CLI, run `go build -o asm2 .`. All three commands accept
+To build the CLI, run `go build -o asm2 .`. The `check`, `transpile`, and `run` commands accept
 `-` for standard input. For example, an agent can check generated source with
 `printf 'var x, 10; add x, 1;' | ./asm2 check -`.
 A successful check is silent. Errors go to stderr with a nonzero exit status
@@ -201,7 +203,46 @@ print text;
 - Calls can precede definitions. Recursion and mutual recursion are supported.
   See [the factorial example](examples/control.asm2).
 
-## Calling Go packages
+## Go standard library
+
+Go standard packages are available directly. Use `go run . stdlib` to list
+public import paths for the active Go toolchain and platform. The compiler
+loads package signatures on demand and emits only the imports the program uses.
+
+```asm2
+const pi, math.Pi;
+var radius, math.Sqrt(16.0);
+var label, strings.ToUpper("radius");
+fmt.Println(label, radius);
+print filepath.Base("examples/stdlib.asm2");
+```
+
+Use a short name like `filepath` or the dotted path `path.filepath`. When
+several packages share the last segment, use a full path such as
+`math.rand.Intn(10)` or declare an explicit alias. Local names and explicit
+aliases take precedence. Use `std.strings.ToUpper("hello")` if a variable
+named `strings` is in scope.
+
+Single-result calls, exported constants, and exported package variables can
+appear as operands. Use brackets to bind multiple results from one call.
+Each name must be new. Check errors with `cmp err, nil;` and a conditional jump.
+
+```asm2
+var [number, err], strconv.Atoi(strings.TrimSpace(" 42 "));
+cmp err, nil;
+jne invalid;
+print number;
+ret;
+invalid:
+print err;
+```
+
+See [the standard-library example](examples/stdlib.asm2). Package discovery
+covers public Go packages. The interop supports package-level calls and
+values. Receiver methods, callbacks written in asm2, and generic result
+inference are still unsupported.
+
+## Package aliases and external Go libraries
 
 Declare a package alias at the top level before its first use. Functions
 can use aliases too. Each alias reserves its name for the rest of the file.

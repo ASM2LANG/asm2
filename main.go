@@ -17,8 +17,18 @@ func main() {
 }
 
 func run(args []string) error {
+	if len(args) == 1 && args[0] == "stdlib" {
+		paths, err := compiler.StandardPackages()
+		if err != nil {
+			return err
+		}
+		for _, path := range paths {
+			fmt.Println(path)
+		}
+		return nil
+	}
 	if len(args) != 2 || (args[0] != "transpile" && args[0] != "run" && args[0] != "check") {
-		return fmt.Errorf("usage: asm2 <transpile|check|run> <file.asm2|->")
+		return fmt.Errorf("usage: asm2 <transpile|check|run> <file.asm2|-> or asm2 stdlib")
 	}
 	file := args[1]
 	var input []byte

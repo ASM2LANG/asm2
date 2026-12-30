@@ -1,0 +1,20 @@
+// Standard packages are available without aliases.
+fn distance[string input] (
+    var [meters, err], strconv.Atoi(strings.TrimSpace(input));
+    cmp err, nil;
+    jne invalid;
+    var label, strings.ToUpper("distance");
+    fmt.Printf("%s = %d m\n", label, meters);
+    ret;
+invalid:
+    fmt.Println("Invalid distance", input);
+)
+
+call distance(" 42 ");
+call distance("oops");
+const pi, math.Pi;
+var radius, math.Sqrt(9.0);
+mul radius, radius;
+mul radius, pi;
+fmt.Printf("Area = %.2f\n", radius);
+print path.filepath.Base("examples/stdlib.asm2");

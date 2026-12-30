@@ -36,14 +36,25 @@ func exportData(path string) (io.ReadCloser, error) {
 	return os.Open(strings.TrimSpace(string(out)))
 }
 
+// Legacy call_from_go also accepts standard package names.
 func (c *compiler) goCall() {
 	prefix := ""
-	if c.kind == scanner.Ident && c.goPackages.paths[c.tok] == "" {
+	if c.kind == scanner.Ident && c.symbols[c.tok] != "" {
 		prefix = c.reference().code + " = "
 		c.expect(",")
 	}
-	code, _ := c.goInvocation(c.packagePath())
+	code, _ := c.goInvocation(c.goTarget())
+	c.expect(";")
 	c.emit(prefix + code)
+}
+
+func (c *compiler) goTarget() (string, string) {
+	if c.kind == scanner.Ident {
+		return c.goMember(c.ident())
+	}
+	path := c.packagePath()
+	c.expect(".")
+	return path, c.ident()
 }
 
 // Go result types may belong to a package other than the one being called.
@@ -56,12 +67,30 @@ func (g *goImports) alias(path string) string {
 	return g.aliases[path]
 }
 
-func (c *compiler) goInitializer(path string) value {
-	code, sig := c.goInvocation(path)
+func (c *compiler) goValue(path, n string) value {
+	if c.tok != "(" {
+		obj := c.goObject(path, n)
+		switch obj.(type) {
+		case *types.Const, *types.Var:
+			if !obj.Exported() {
+				fail(c.start, "unexported Go value %s.%s", path, n)
+			}
+			return c.goResult(c.goPackages.alias(path)+"."+n, types.Default(obj.Type()))
+		default:
+			fail(c.start, "expected a Go value or call for %s.%s", path, n)
+		}
+	}
+	code, sig := c.goInvocation(path, n)
 	if sig.Results().Len() != 1 {
 		fail(c.start, "Go initializer requires exactly one result")
 	}
-	t := sig.Results().At(0).Type()
+	if sig.TypeParams().Len() > 0 {
+		fail(c.start, "generic Go initializers are unsupported")
+	}
+	return c.goResult(code, sig.Results().At(0).Type())
+}
+
+func (c *compiler) goResult(code string, t types.Type) value {
 	if b, ok := t.(*types.Basic); ok {
 		if b.Info()&types.IsInteger != 0 && b.Kind() != types.Int {
 			return value{"int(" + code + ")", "int"}
@@ -69,9 +98,6 @@ func (c *compiler) goInitializer(path string) value {
 		if b.Kind() == types.Float32 {
 			return value{"float64(" + code + ")", "float64"}
 		}
-	}
-	if sig.TypeParams().Len() > 0 {
-		fail(c.start, "generic Go initializers are unsupported")
 	}
 	typ := types.TypeString(t, func(pkg *types.Package) string { return c.goPackages.alias(pkg.Path()) })
 	return value{code, typ}
@@ -92,14 +118,6 @@ func (c *compiler) packageAlias() {
 }
 
 func (c *compiler) packagePath() string {
-	if c.kind == scanner.Ident {
-		path := c.goPackages.paths[c.tok]
-		if path == "" {
-			fail(c.pos, "unknown package alias %q", c.tok)
-		}
-		c.next()
-		return path
-	}
 	if c.kind != scanner.String {
 		fail(c.pos, "expected quoted Go package path")
 	}
@@ -114,10 +132,7 @@ func (c *compiler) packagePath() string {
 	return path
 }
 
-func (c *compiler) goInvocation(path string) (string, *types.Signature) {
-	c.expect(".")
-	n := c.ident()
-	args := c.arguments()
+func (c *compiler) goObject(path, n string) types.Object {
 	g := &c.goPackages
 	if g.loader == nil {
 		g.loader = importer.ForCompiler(token.NewFileSet(), "gc", exportData)
@@ -127,11 +142,16 @@ func (c *compiler) goInvocation(path string) (string, *types.Signature) {
 	if err != nil {
 		fail(c.start, "cannot import %q: %v", path, err)
 	}
-	fn, ok := pkg.Scope().Lookup(n).(*types.Func)
+	return pkg.Scope().Lookup(n)
+}
+
+func (c *compiler) goInvocation(path, n string) (string, *types.Signature) {
+	args := c.arguments()
+	fn, ok := c.goObject(path, n).(*types.Func)
 	if !ok || !fn.Exported() {
 		fail(c.start, "unknown exported Go function %s.%s", path, n)
 	}
-	alias := g.alias(path)
+	alias := c.goPackages.alias(path)
 	sig := fn.Signature()
 	var codes []string
 	for i, arg := range args {
@@ -150,4 +170,51 @@ func (c *compiler) goInvocation(path string) (string, *types.Signature) {
 		codes = append(codes, code)
 	}
 	return alias + "." + n + "(" + strings.Join(codes, ",") + ")", sig
+}
+
+// Bind a Go result tuple with a single call. Keep temporary result variables
+// inside a block so jumps can skip the call without crossing declarations.
+func (c *compiler) goResults() {
+	var names []string
+	seen := map[string]bool{}
+	for {
+		p := c.pos
+		n := c.fresh()
+		if seen[n] {
+			fail(p, "duplicate result name %q", n)
+		}
+		seen[n] = true
+		names = append(names, n)
+		if c.take("]") {
+			break
+		}
+		c.expect(",")
+	}
+	c.expect(",")
+	code, sig := c.goInvocation(c.goTarget())
+	c.expect(";")
+	if sig.TypeParams().Len() != 0 {
+		fail(c.start, "generic Go initializers are unsupported")
+	}
+	if sig.Results().Len() != len(names) {
+		fail(c.start, "Go call returns %d results, got %d destinations", sig.Results().Len(), len(names))
+	}
+	var temps, assignments []string
+	for i, n := range names {
+		temp := fmt.Sprintf("asmResult%d", i)
+		temps = append(temps, temp)
+		v := c.goResult(temp, sig.Results().At(i).Type())
+		c.symbols[n] = v.typ
+		decl := "var " + name(n) + " " + v.typ
+		c.locals = append(c.locals, local{len(c.body), decl, ""})
+		c.emit(decl)
+		c.emit("_ = " + name(n))
+		assignments = append(assignments, name(n)+" = "+v.code)
+	}
+	c.emit("{")
+	c.emit(strings.Join(temps, ",") + " := " + code)
+	for _, line := range assignments {
+		c.emit(line)
+	}
+	c.emit("}")
 }
