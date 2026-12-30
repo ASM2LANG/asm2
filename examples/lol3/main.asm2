@@ -1,6 +1,12 @@
 alias rl, "raylib";
 
+// hacky code XD
 """
-var x string = "100"
-fmt.Print(x, "\n")
+{rl}.InitWindow(1000, 720, "hallo")
+for !{rl}.WindowShouldClose() {
+  {rl}.BeginDrawing()
+  {rl}.ClearBackground(rl.White)
+  {rl}.EndDrawing()
+}
+{rl}.CloseWindow()
 """, run;
