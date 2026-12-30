@@ -222,8 +222,14 @@ func (c *compiler) declare(op string) {
 		n = c.fresh()
 	}
 	c.expect(",")
-	v := c.expr()
-	c.expect(";")
+	var v value
+	if op == "var" && c.tok == "call_from_go" && c.symbols[c.tok] == "" {
+		c.next()
+		v = c.goInitializer()
+	} else {
+		v = c.expr()
+		c.expect(";")
+	}
 	delete(c.params, n)
 	c.symbols[n] = v.typ
 	c.emit(op + " " + name(n) + " " + v.typ + " = " + v.code)

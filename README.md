@@ -35,6 +35,19 @@ statement or type definition. Only `run` executes the program.
 Go callers can use `compiler.Compile(filename, source)` from `asm2/lang/compiler`.
 It returns formatted Go bytes and an error. Source diagnostics use `*compiler.Error`.
 
+## Play Gap Rush
+
+Run `go run . run examples/gap_rush.asm2` from this directory on a desktop
+with raylib support. Press **Space** to launch or retry, steer with **Left**
+and **Right**, and press **Esc** to quit. Each gate adds a point. The gaps
+narrow and the gates accelerate as your score rises. Best score lasts until
+you close the window.
+
+[The game source](examples/gap_rush.asm2) starts with the steering and
+collision functions. The `frame:` loop polls input, updates the simulation,
+and draws the scene. To check the program without opening a window, use
+`go run . check examples/gap_rush.asm2`.
+
 ## Declarations
 
 ```asm2
@@ -178,6 +191,18 @@ var message, "";
 call_from_go message, "strings".ToUpper("hello");
 call_from_go "fmt".Println(message);
 ```
+
+A variable can also take its type from a single-result Go call.
+
+```asm2
+var mint, call_from_go "raylib".GetColor(0x35F6D2FF);
+var size, call_from_go "raylib".MeasureText("READY", 24);
+```
+
+This lets asm2 store values such as Go's `color.RGBA` and pass them back to
+Go. Initializers convert built-in integer results to `int` and `float32` to
+`float64`. Integer conversion can truncate values outside the native range.
+Generic Go functions are unsupported in initializers.
 
 Use a quoted Go import path and an exported package function. With a
 destination, the Go function must return one assignable result. Without a

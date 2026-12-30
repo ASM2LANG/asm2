@@ -1,0 +1,240 @@
+// GAP RUSH  //  Fly through the breaks in the orange gates.
+// The ship's center is x. Its collision box is 32 by 32 at y = 480.
+
+fn steer[int x, bool left, bool right] -> int (
+    cmp left, FALSE;
+    je checkRight;
+    sub x, 9;
+checkRight:
+    cmp right, FALSE;
+    je clamp;
+    add x, 9;
+clamp:
+    cmp x, 48;
+    jge upper;
+    mov x, 48;
+upper:
+    cmp x, 752;
+    jle done;
+    mov x, 752;
+done:
+    push ret, x;
+)
+
+fn collision[int x, int y, int gap, int width] -> bool (
+    push ret, FALSE;
+    cmp y, 452;
+    jle clear;
+    cmp y, 512;
+    jge clear;
+    sub x, gap;
+    sub width, 16;
+    cmp x, width;
+    jg hit;
+    mul x, -1;
+    cmp x, width;
+    jle clear;
+hit:
+    push ret, TRUE;
+clear:
+)
+
+// Draw the ship from the nose down. The exhaust flickers as the stars scroll.
+fn ship[int x, int scroll] (
+    var ice, call_from_go "raylib".GetColor(0xE5FFFFff);
+    var mint, call_from_go "raylib".GetColor(0x35F6D2ff);
+    var blue, call_from_go "raylib".GetColor(0x387DDCff);
+    var flame, 12;
+    cmp scroll, 16;
+    jl draw;
+    add flame, 9;
+draw:
+    sub x, 4;
+    call_from_go "raylib".DrawRectangle(x, 510, 8, flame, mint);
+    sub x, 4;
+    call_from_go "raylib".DrawRectangle(x, 504, 16, 10, blue);
+    sub x, 12;
+    call_from_go "raylib".DrawRectangle(x, 500, 40, 10, mint);
+    add x, 7;
+    call_from_go "raylib".DrawRectangle(x, 494, 26, 10, mint);
+    add x, 5;
+    call_from_go "raylib".DrawRectangle(x, 485, 16, 22, ice);
+    add x, 4;
+    call_from_go "raylib".DrawRectangle(x, 478, 8, 10, ice);
+    call_from_go "raylib".DrawRectangle(x, 492, 8, 9, blue);
+)
+
+call_from_go "raylib".InitWindow(800, 600, "GAP RUSH  /  asm2");
+call_from_go "raylib".SetTargetFPS(60);
+
+var (
+    night, call_from_go "raylib".GetColor(0x0B0D24ff);
+    rail,  call_from_go "raylib".GetColor(0x2B315Aff);
+    dust,  call_from_go "raylib".GetColor(0x707BB6ff);
+    ice,   call_from_go "raylib".GetColor(0xE5FFFFff);
+    mint,  call_from_go "raylib".GetColor(0x35F6D2ff);
+    red,   call_from_go "raylib".GetColor(0xBE345Aff);
+    fire,  call_from_go "raylib".GetColor(0xFF674Eff);
+    gold,  call_from_go "raylib".GetColor(0xFFE292ff);
+    state, .ready;
+    best, 0;
+    scroll, 0;
+    drift, 0;
+    stars, [59, 236, 567, 720, 106, 387, 655, 182, 548, 304, 73, 691, 443, 241, 595, 337];
+)
+const (
+    SPACE, 32;
+    LEFT, 263;
+    RIGHT, 262;
+)
+
+reset:
+    var x, 400;
+    var y, 125;
+    var gap, 400;
+    var width, 105;
+    var speed, 3;
+    var score, 0;
+
+frame:
+    var quit, call_from_go "raylib".WindowShouldClose();
+    cmp quit, TRUE;
+    je exit;
+    add drift, 2;
+    cmp drift, 512;
+    jl flicker;
+    mov drift, 0;
+flicker:
+    add scroll, 2;
+    cmp scroll, 32;
+    jl input;
+    mov scroll, 0;
+input:
+    cmp state, .flying;
+    je fly;
+    var start, call_from_go "raylib".IsKeyPressed(SPACE);
+    cmp start, FALSE;
+    je draw;
+    mov state, .flying;
+    jmp reset;
+
+fly:
+    var left, call_from_go "raylib".IsKeyDown(LEFT);
+    var right, call_from_go "raylib".IsKeyDown(RIGHT);
+    call x, steer(x, left, right);
+    add y, speed;
+    var hit, FALSE;
+    call hit, collision(x, y, gap, width);
+    cmp hit, TRUE;
+    je crash;
+    cmp y, 548;
+    jl draw;
+
+    add score, 1;
+    cmp score, best;
+    jle nextGate;
+    mov best, score;
+nextGate:
+    mov y, 36;
+    var target, call_from_go "raylib".GetRandomValue(150, 650);
+    mov gap, target;
+    cmp width, 57;
+    jle draw;
+    sub width, 4;
+    var step, score;
+    div step, 3;
+    mov speed, 3;
+    add speed, step;
+    jmp draw;
+crash:
+    mov state, .crashed;
+
+draw:
+    call_from_go "raylib".BeginDrawing();
+    call_from_go "raylib".ClearBackground(night);
+    var sy, drift;
+    var i, 0;
+star:
+    cmp sy, 512;
+    jl sparkle;
+    sub sy, 512;
+sparkle:
+    var starY, sy;
+    add starY, 48;
+    call_from_go "raylib".DrawRectangle(stars[i], starY, 2, 6, dust);
+    var mirror, 800;
+    sub mirror, stars[i];
+    add starY, 14;
+    call_from_go "raylib".DrawRectangle(mirror, starY, 2, 2, rail);
+    add sy, 32;
+    add i, 1;
+    cmp i, 16;
+    jl star;
+    var lane, 100;
+grid:
+    call_from_go "raylib".DrawRectangle(lane, 64, 1, 480, rail);
+    add lane, 100;
+    cmp lane, 800;
+    jl grid;
+    call_from_go "raylib".DrawRectangle(24, 64, 4, 480, dust);
+    call_from_go "raylib".DrawRectangle(772, 64, 4, 480, dust);
+
+    // Gate ends are measured from the center of the safe opening.
+    var a, gap;
+    sub a, width;
+    var b, gap;
+    add b, width;
+    var span, 800;
+    sub span, b;
+    call_from_go "raylib".DrawRectangle(0, y, a, 28, red);
+    call_from_go "raylib".DrawRectangle(b, y, span, 28, red);
+    call_from_go "raylib".DrawRectangle(0, y, a, 20, fire);
+    call_from_go "raylib".DrawRectangle(b, y, span, 20, fire);
+    sub a, 10;
+    call_from_go "raylib".DrawRectangle(a, y, 10, 28, gold);
+    call_from_go "raylib".DrawRectangle(b, y, 10, 28, gold);
+    call ship(x, scroll);
+
+    // Instrument panel
+    call_from_go "raylib".DrawRectangle(0, 0, 800, 64, night);
+    call_from_go "raylib".DrawRectangle(0, 544, 800, 56, night);
+    call_from_go "raylib".DrawRectangle(24, 62, 752, 2, rail);
+    call_from_go "raylib".DrawRectangle(24, 544, 752, 2, rail);
+    var points, call_from_go "strconv".Itoa(score);
+    var record, call_from_go "strconv".Itoa(best);
+    call_from_go "raylib".DrawText("GAP RUSH", 26, 18, 30, mint);
+    call_from_go "raylib".DrawText("SCORE", 430, 23, 20, dust);
+    call_from_go "raylib".DrawText(points, 516, 18, 30, ice);
+    call_from_go "raylib".DrawText("BEST", 634, 23, 20, dust);
+    call_from_go "raylib".DrawText(record, 706, 18, 30, gold);
+    call_from_go "raylib".DrawText("LEFT / RIGHT   STEER", 26, 564, 18, ice);
+    call_from_go "raylib".DrawText("ESC   QUIT", 678, 564, 18, dust);
+    cmp state, .flying;
+    je present;
+    var title, "GAP RUSH";
+    var tint, mint;
+    var prompt, "SPACE   /   LAUNCH";
+    cmp state, .ready;
+    je banner;
+    mov title, "CRASHED";
+    mov tint, fire;
+    mov prompt, "SPACE   /   RETRY";
+banner:
+    call_from_go "raylib".DrawRectangle(160, 200, 480, 182, night);
+    call_from_go "raylib".DrawRectangle(160, 200, 480, 4, tint);
+    call_from_go "raylib".DrawRectangle(160, 378, 480, 4, tint);
+    var tw, call_from_go "raylib".MeasureText(title, 60);
+    var tx, 800;
+    sub tx, tw;
+    div tx, 2;
+    call_from_go "raylib".DrawText(title, tx, 235, 60, tint);
+    var pw, call_from_go "raylib".MeasureText(prompt, 24);
+    var px, 800;
+    sub px, pw;
+    div px, 2;
+    call_from_go "raylib".DrawText(prompt, px, 320, 24, ice);
+present:
+    call_from_go "raylib".EndDrawing();
+    jmp frame;
+exit:
+    call_from_go "raylib".CloseWindow();

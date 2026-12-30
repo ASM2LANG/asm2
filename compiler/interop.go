@@ -41,6 +41,42 @@ func (c *compiler) goCall() {
 		prefix = c.reference().code + " = "
 		c.expect(",")
 	}
+	code, _ := c.goInvocation()
+	c.emit(prefix + code)
+}
+
+// Go result types may belong to a package other than the one being called.
+func (g *goImports) alias(path string) string {
+	if g.aliases[path] == "" {
+		alias := fmt.Sprintf("asmGo%d", len(g.lines))
+		g.aliases[path] = alias
+		g.lines = append(g.lines, "import "+alias+" "+strconv.Quote(path))
+	}
+	return g.aliases[path]
+}
+
+func (c *compiler) goInitializer() value {
+	code, sig := c.goInvocation()
+	if sig.Results().Len() != 1 {
+		fail(c.start, "Go initializer requires exactly one result")
+	}
+	t := sig.Results().At(0).Type()
+	if b, ok := t.(*types.Basic); ok {
+		if b.Info()&types.IsInteger != 0 && b.Kind() != types.Int {
+			return value{"int(" + code + ")", "int"}
+		}
+		if b.Kind() == types.Float32 {
+			return value{"float64(" + code + ")", "float64"}
+		}
+	}
+	if sig.TypeParams().Len() > 0 {
+		fail(c.start, "generic Go initializers are unsupported")
+	}
+	typ := types.TypeString(t, func(pkg *types.Package) string { return c.goPackages.alias(pkg.Path()) })
+	return value{code, typ}
+}
+
+func (c *compiler) goInvocation() (string, *types.Signature) {
 	if c.kind != scanner.String {
 		fail(c.pos, "expected quoted Go package path")
 	}
@@ -68,11 +104,7 @@ func (c *compiler) goCall() {
 	if !ok || !fn.Exported() {
 		fail(c.start, "unknown exported Go function %s.%s", path, n)
 	}
-	if g.aliases[path] == "" {
-		alias := fmt.Sprintf("asmGo%d", len(g.lines))
-		g.aliases[path] = alias
-		g.lines = append(g.lines, "import "+alias+" "+strconv.Quote(path))
-	}
+	alias := g.alias(path)
 	sig := fn.Signature()
 	var codes []string
 	for i, arg := range args {
@@ -90,5 +122,5 @@ func (c *compiler) goCall() {
 		}
 		codes = append(codes, code)
 	}
-	c.emit(prefix + g.aliases[path] + "." + n + "(" + strings.Join(codes, ",") + ")")
+	return alias + "." + n + "(" + strings.Join(codes, ",") + ")", sig
 }

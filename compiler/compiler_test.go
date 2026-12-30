@@ -166,3 +166,55 @@ func TestFlowErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestGoInitializers(t *testing.T) {
+	runProgram(t, "initializers", `
+    var point, call_from_go "image".Pt(1, 2);
+    var size, call_from_go "strings".Count("abb", "b");
+    var checksum, call_from_go "math".Float32bits(0.0);
+    add checksum, size;
+    jmp done;
+ done:
+    print point, checksum;
+ `, "(1,2) 2\n")
+	for _, src := range []string{
+		`var bad, call_from_go "fmt".Println(1);`,
+		`var bad, call_from_go "runtime".Gosched();`,
+	} {
+		if _, err := compiler.Compile("results", src); err == nil || !strings.Contains(err.Error(), "exactly one result") {
+			t.Fatalf("unexpected diagnostic %v", err)
+		}
+	}
+}
+
+func TestGapRushLogic(t *testing.T) {
+	src, err := os.ReadFile("../examples/gap_rush.asm2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Exercise the actual game logic without linking raylib or opening a window.
+	logic, _, ok := strings.Cut(string(src), "fn ship[")
+	if !ok {
+		t.Fatal("missing ship renderer")
+	}
+	runProgram(t, "gap_rush", logic+`
+    var x, 0;
+    call x, steer(50, TRUE, FALSE);
+    print x;
+    call x, steer(748, FALSE, TRUE);
+    print x;
+    call x, steer(400, TRUE, TRUE);
+    print x;
+    var hit, FALSE;
+    call hit, collision(316, 480, 400, 100);
+    print hit;
+    call hit, collision(315, 480, 400, 100);
+    print hit;
+    call hit, collision(485, 480, 400, 100);
+    print hit;
+    call hit, collision(100, 452, 400, 100);
+    print hit;
+    call hit, collision(100, 512, 400, 100);
+    print hit;
+ `, "48\n752\n400\nfalse\ntrue\ntrue\nfalse\nfalse\n")
+}
