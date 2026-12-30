@@ -235,6 +235,9 @@ func (c *compiler) invoke(target string, sig *types.Signature, args []value) (st
 			end := strings.IndexByte(arg.typ, ']') + 1
 			if strings.HasPrefix(code, arg.typ+"{") {
 				code = "[]" + code[end:]
+			} else if strings.HasSuffix(code, ")") {
+				// A returned array needs addressable storage before it can be sliced.
+				code = "func(a " + arg.typ + ") []" + arg.typ[end:] + " { return a[:] }(" + code + ")"
 			} else {
 				code += "[:]"
 			}
@@ -248,7 +251,7 @@ func (c *compiler) invoke(target string, sig *types.Signature, args []value) (st
 		codes = append(codes, code)
 	}
 	if sig.TypeParams().Len() > 0 {
-		sig = c.infer(target, args)
+		sig = c.infer(target, args).Type.(*types.Signature)
 	}
 	code := target + "(" + strings.Join(codes, ",") + ")"
 	if c.take(".") {

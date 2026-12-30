@@ -59,3 +59,39 @@ keyword padright, [%dst, %s, %width] (
     sub %%n, utf8.RuneCountInString(%dst);
     match %%n (case jg 0 (add %dst, strings.Repeat(" ", %%n);))
 )
+
+keyword equalfold, [%dst, %left, %right] (
+    var %dst, strings.EqualFold(%left, %right);
+)
+keyword wordcount, [%dst, %s] (var %dst, len(words(%s));)
+keyword before, [%dst, %s, %sep] (
+    var [%dst, %%tail, %%found], strings.Cut(%s, %sep);
+)
+keyword after, [%dst, %s, %sep] (
+    var [%%head, %dst, %%found], strings.Cut(%s, %sep);
+)
+keyword cleanlines, [%dst, %s] (
+    collect %dst, %%line in nonblank(%s) -> trim(%%line);
+)
+keyword numberlines, [%dst, %s] (
+    var %%rows, lines(%s);
+    collect %%marked, %%i in range(len(%%rows)) -> fmt.Sprintf("%d. %s", add(%%i, 1), %%rows[%%i]);
+    jointext %dst, %%marked, "\n";
+)
+keyword indent, [%dst, %s, %width] (
+    var %%prefix, padleft("", %width);
+    collect %%rows, %%line in lines(%s) -> add(%%prefix, %%line);
+    jointext %dst, %%rows, "\n";
+)
+keyword truncate, [%dst, %s, %width] (
+    var %%n, %width;
+    var %%chars, splittext(%s, "");
+    collect %%prefix, %%i in range(len(%%chars)), jl %%n -> %%chars[%%i];
+    jointext %dst, %%prefix, "";
+)
+keyword initials, [%dst, %s] (
+    collect %%letters, %%word in words(%s) -> upper(truncate(%%word, 1));
+    jointext %dst, %%letters, "";
+)
+keyword snakecase, [%dst, %s] (var %dst, replaceall(normalize(%s), " ", "_");)
+keyword kebabcase, [%dst, %s] (var %dst, replaceall(normalize(%s), " ", "-");)

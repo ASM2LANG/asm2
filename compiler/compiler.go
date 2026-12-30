@@ -29,9 +29,11 @@ func (e *Error) Error() string {
 type value struct{ code, typ string }
 type compiler struct {
 	lexeme
-	tokens []lexeme
-	cursor int
-	start  scanner.Position
+	project   *project
+	exprDepth int
+	tokens    []lexeme
+	cursor    int
+	start     scanner.Position
 	*scope
 	functions       map[string]signature
 	calls           []callSite
@@ -70,7 +72,8 @@ func CompileWithLoader(filename, source string, readFile func(string) ([]byte, e
 		scope: newScope(), genericStructs: map[string]typeRegisters{}, specializations: map[string]structInstance{}, functions: map[string]signature{}, goPackages: &goImports{},
 		enums: map[string]map[string]string{}, structs: map[string]map[string]string{},
 	}
-	c.tokens = projectTokens(filename, source, readFile)
+	c.project = projectTokens(filename, source, readFile)
+	c.tokens = c.project.output
 	if dir := filepath.Dir(filename); dir != "." {
 		if st, err := os.Stat(dir); err == nil && st.IsDir() {
 			c.goPackages.dir = dir
@@ -453,11 +456,27 @@ func (c *compiler) definition(op string) {
 }
 
 func (c *compiler) expr() value {
-	v := c.primary()
-	for c.take(".") {
-		v = c.singleResult(c.method(v, c.ident()))
+	c.exprDepth++
+	if c.exprDepth > 128 {
+		fail(c.pos, "expression nesting limit exceeded")
 	}
-	return v
+	v := c.primary()
+	for {
+		switch {
+		case c.take("."):
+			member := c.ident()
+			if field := c.structs[v.typ][member]; field != "" {
+				v = value{v.code + "." + name(member), field}
+			} else {
+				v = c.singleResult(c.method(v, member))
+			}
+		case c.take("["):
+			v = c.indexValue(v)
+		default:
+			c.exprDepth--
+			return v
+		}
+	}
 }
 
 func (c *compiler) primary() value {
@@ -497,7 +516,7 @@ func (c *compiler) primary() value {
 	}
 	if sign != "" {
 		if c.kind == scanner.Ident {
-			v := c.reference()
+			v := c.expr()
 			if v.typ != "int" && v.typ != "float64" && c.types.bounds[v.typ] == "" {
 				fail(p, "expected number after '-'")
 			}
@@ -514,18 +533,31 @@ func (c *compiler) primary() value {
 		}
 		return value{strconv.Quote(s), "string"}
 	case scanner.Ident:
-		if (t == "len" || t == "float") && c.cursor < len(c.tokens) && c.tokens[c.cursor].tok == "(" {
+		if t == "TRUE" || t == "FALSE" {
 			c.next()
-			c.expect("(")
-			arg := c.expr()
-			c.expect(")")
-			if t == "len" {
-				return value{"len(" + arg.code + ")", "int"}
+			return value{strings.ToLower(t), "bool"}
+		}
+		if t == "call" && c.symbols[t] == "" {
+			c.next()
+			return c.functionValue(c.ident(), p)
+		}
+		_, closure := c.closures[t]
+		if c.cursor < len(c.tokens) && (c.symbols[t] == "" || closure) && c.structs[name(t)] == nil {
+			next := c.tokens[c.cursor].tok
+			if next == "(" {
+				c.next()
+				if operator(t) != "" || t == "not" || t == "len" || t == "float" {
+					return c.operation(t, c.arguments(), p)
+				}
+				if c.project.macros[t].keyword {
+					return c.keywordValue(t, c.arguments(), p)
+				}
+				return c.functionValue(t, p)
 			}
-			if arg.typ != "int" && arg.typ != "float64" && c.types.bounds[arg.typ] == "" {
-				fail(p, "float expects a number")
+			if next == "[" {
+				c.next()
+				return c.functionValue(t, p)
 			}
-			return value{"float64(" + arg.code + ")", "float64"}
 		}
 		if t == "Document" {
 			c.files = true
@@ -533,10 +565,6 @@ func (c *compiler) primary() value {
 			c.expect("{")
 			c.expect("}")
 			return value{"asmDocument{root:map[string]any{}}", "asmDocument"}
-		}
-		if t == "TRUE" || t == "FALSE" {
-			c.next()
-			return value{strings.ToLower(t), "bool"}
 		}
 		if members := c.enums[t]; members != nil {
 			c.next()
@@ -623,29 +651,37 @@ func (c *compiler) refOrMethod(n string, p scanner.Position) (value, string) {
 			typ = c.structs[typ][field]
 			code += "." + name(field)
 		case c.take("["):
-			if !strings.HasPrefix(typ, "[") {
-				fail(p, "expected array, got %s", typ)
-			}
-			index := c.expr()
-			if index.typ != "int" {
-				fail(p, "array index must be an integer")
-			}
-			c.expect("]")
-			if t := c.goPackages.known[typ]; t != nil {
-				switch seq := t.Underlying().(type) {
-				case *types.Slice:
-					typ = c.goTypeName(seq.Elem())
-				case *types.Array:
-					typ = c.goTypeName(seq.Elem())
-				}
-			} else {
-				typ = typ[strings.IndexByte(typ, ']')+1:]
-			}
-			code += "[" + index.code + "]"
+			v = c.indexValue(value{code, typ})
+			typ, code = v.typ, v.code
 		default:
 			return value{code, typ}, ""
 		}
 	}
+}
+
+func (c *compiler) indexValue(v value) value {
+	typ, code := v.typ, v.code
+	p := c.pos
+	if !strings.HasPrefix(typ, "[") {
+		fail(p, "expected array, got %s", typ)
+	}
+	index := c.expr()
+	if index.typ != "int" {
+		fail(p, "array index must be an integer")
+	}
+	c.expect("]")
+	if t := c.goPackages.known[typ]; t != nil {
+		switch seq := t.Underlying().(type) {
+		case *types.Slice:
+			typ = c.goTypeName(seq.Elem())
+		case *types.Array:
+			typ = c.goTypeName(seq.Elem())
+		}
+	} else {
+		typ = typ[strings.IndexByte(typ, ']')+1:]
+	}
+	code += "[" + index.code + "]"
+	return value{code, typ}
 }
 
 // Check the generated statements before formatting so diagnostics can be
@@ -695,7 +731,16 @@ func (c *compiler) generate() ([]byte, error) {
 	config := types.Config{Importer: c.goPackages.loader, DisableUnusedImportCheck: true}
 	if _, err := config.Check("main", fs, []*ast.File{file}, info); err != nil {
 		if e, ok := err.(types.Error); ok {
-			i := fs.Position(e.Pos).Line - 1
+			// A keyword used as a value may generate a multiline function literal.
+			i := 0
+			line := fs.Position(e.Pos).Line
+			for i < len(lines) {
+				line -= 1 + strings.Count(lines[i], "\n")
+				if line <= 0 {
+					break
+				}
+				i++
+			}
 			if i >= 0 && i < len(positions) {
 				fail(positions[i], "%s", e.Msg)
 			}
@@ -729,11 +774,7 @@ func (c *compiler) generate() ([]byte, error) {
 			printer = "fmt"
 			lines[0] += "\nimport \"fmt\""
 		}
-		for i, line := range lines {
-			if strings.HasPrefix(line, "asmPrint(") {
-				lines[i] = printer + ".Println" + line[len("asmPrint"):]
-			}
-		}
+		lines[stub] = "func asmPrint(values ...any) { " + printer + ".Println(values...) }"
 	}
 	return format.Source([]byte(strings.Join(lines, "\n")))
 }

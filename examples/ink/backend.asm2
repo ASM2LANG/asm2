@@ -208,8 +208,7 @@ callFunction:
     outputLine fmt.Sprintf("fmt.Fprintln(os.Stderr, %s); os.Exit(1);",strconv.Quote(part));
     outputLine fmt.Sprintf("enter%d: add callDepth, 1;",pc);
     call out.WriteString(fmt.Sprintf("call r%d, inkF%d(callDepth",a,n));
-    collect registers, i in range(argc) -> add a, i;
-    collect args, r in registers -> fmt.Sprintf("r%d",r);
+    collect args, i in range(argc) -> fmt.Sprintf("r%d", add(a, i));
     extraArgs args;
     outputLine "); sub callDepth, 1;";
 advance:

@@ -24,6 +24,9 @@ func (p *project) define(c *compiler) {
 		if _, ok := fileOps[name]; ok {
 			fail(pos, "cannot redefine instruction %q", name)
 		}
+		if operator(name) != "" || name == "not" || name == "len" || name == "float" {
+			fail(pos, "cannot redefine instruction %q", name)
+		}
 		switch name {
 		case "keyword", "macro", "defmacro", "import", "alias", "var", "const", "construction", "enum", "fn", "closure", "call", "call_from_go", "push", "ret", "jmp", "cmp", "je", "jne", "jl", "jle", "jg", "jge", "mov", "add", "sub", "mul", "div", "mod", "print", "say", "repeat", "collect", "fold", "match", "case", "reject", "embed", "token", "ifparse", "then_do", "parse", "try":
 			fail(pos, "cannot redefine instruction %q", name)
@@ -158,7 +161,7 @@ func (p *project) instruction(ts []lexeme) bool {
 		return false
 	}
 	switch ts[1].tok {
-	case ":", ",", ")", "!":
+	case ":", ",", ")", "(", "!":
 		return false
 	}
 	if len(p.output) == 0 {

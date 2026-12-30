@@ -1,6 +1,6 @@
 # asm2 Language
 
-Version 0.9 adds highlighting and completion for `collect`, `match`, `case` `keyword`, `fold`, `range` and `len`. Import `"std/list"`, `"std/math"` or `"std/text"` to see their instructions in completion.
+Version 0.10 adds nested operands, comparisons and boolean expressions. Import `"std/list"`, `"std/math"` or `"std/text"` for completions. Use library keywords as instructions or values such as `mean(take(sorted(scores), 3))`.
 
 The editor recognizes generic type registers such as `%T`, inline Go selectors such as `{rl}.InitWindow`, and package-level Go blocks ending in `, declare;`.
 

@@ -1,0 +1,25 @@
+import "std/list";
+import "std/math";
+import "std/text";
+
+// Award a bonus for every complete group of five.
+fn points[int hits] -> int (
+    push ret, add(mul(hits, 10), mul(div(hits, 5), 25));
+)
+
+// A keyword that declares its first operand works in both forms.
+keyword best, [%dst, %scores, %count] (
+    var %dst, take(reversed(sorted(%scores)), %count);
+)
+
+var hits, [4, 10, -1, 6, 8, 3];
+collect scores, n in hits, jge 0 -> points(n);
+best podium, scores, 3;
+say upper(normalize("  challenge   scores  "));
+say "top three", podium;
+say "winning score", best(scores, 1)[0];
+say "average", mean(podium);
+say "qualified", and(ge(len(scores), 3), gt(median(scores), 75.0));
+
+collect labels, group in chunked(podium, 2) -> fmt.Sprint(group);
+say numberlines(jointext(labels, "\n"));

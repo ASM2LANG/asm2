@@ -13,7 +13,7 @@ import (
 // Use the same Go checker and importer as the final program. A small function
 // with typed parameters lets Go infer even dependent type arguments (S ~[]E)
 // without evaluating arguments or relying on their source variable names.
-func (c *compiler) infer(target string, args []value) *types.Signature {
+func (c *compiler) infer(target string, args []value, declarations ...string) types.Instance {
 	var params, names []string
 	for i, v := range args {
 		n := fmt.Sprintf("asmArg%d", i)
@@ -24,6 +24,7 @@ func (c *compiler) infer(target string, args []value) *types.Signature {
 	lines = append(lines, c.goPackages.lines...)
 	lines = append(lines, "type asmAtom string; type asmDocument struct{ root any; _ [0]func() }")
 	lines = append(lines, c.typeDefs...)
+	lines = append(lines, declarations...)
 	lines = append(lines, "func asmInfer"+c.types.declaration()+"("+strings.Join(params, ",")+") { "+target+"("+strings.Join(names, ",")+") }")
 	fs := token.NewFileSet()
 	file, err := parser.ParseFile(fs, "infer.go", strings.Join(lines, "\n"), 0)
@@ -39,12 +40,12 @@ func (c *compiler) infer(target string, args []value) *types.Signature {
 		fail(c.start, "cannot infer Go call: %v", err)
 	}
 	for _, inst := range info.Instances {
-		if sig, ok := inst.Type.(*types.Signature); ok {
-			return sig
+		if _, ok := inst.Type.(*types.Signature); ok {
+			return inst
 		}
 	}
 	fail(c.start, "cannot infer type arguments for %s", target)
-	return nil
+	return types.Instance{}
 }
 
 // Fixed arrays can back Go slices, including generic parameters constrained
@@ -72,21 +73,16 @@ func acceptsSlice(t types.Type) bool {
 	return false
 }
 
-func (c *compiler) callback(n string, p scanner.Position) value {
-	v, _ := c.callable(n, p)
-	return v
-}
-
-func (c *compiler) callable(n string, p scanner.Position) (value, string) {
+func (c *compiler) lookupCallable(n string, p scanner.Position) (string, signature) {
 	if sig, ok := c.closures[n]; ok {
-		return value{name(n), sig.goType()}, sig.result
+		return name(n), sig
 	}
 	sig, ok := c.functions[n]
 	if !ok {
 		// Only forward references need a header lookup. Use the same scanner and
 		// parameter parser so comments, quoted strings and types follow asm2 rules.
 		scan := &compiler{scope: newScope(), genericStructs: c.genericStructs, specializations: c.specializations, structs: c.structs, enums: c.enums, goPackages: c.goPackages, start: p}
-		scan.tokens = c.tokens
+		scan.tokens = c.project.output
 		scan.next()
 		for scan.kind != scanner.EOF {
 			if !scan.take("fn") {
@@ -105,14 +101,18 @@ func (c *compiler) callable(n string, p scanner.Position) (value, string) {
 		}
 	}
 	if !ok {
-		fail(p, "unknown callback %q", n)
+		fail(p, "unknown callback or function %q", n)
 	}
-	target := "asmFn_" + n
+	return "asmFn_" + n, sig
+}
+
+func (c *compiler) callback(n string, p scanner.Position) value {
+	target, sig := c.lookupCallable(n, p)
 	if len(sig.registers.names) > 0 {
 		args := c.typeArguments()
 		replace := sig.registers.bind(args, p)
 		target += "[" + strings.Join(args, ",") + "]"
-		return value{target, replace(sig.goType())}, replace(sig.result)
+		return value{target, replace(sig.goType())}
 	}
-	return value{target, sig.goType()}, sig.result
+	return value{target, sig.goType()}
 }

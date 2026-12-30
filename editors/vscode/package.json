@@ -2,7 +2,7 @@
   "name": "asm2-language",
   "displayName": "asm2 Language",
   "description": "asm2 syntax highlighting, diagnostics, completions, hover and navigation.",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "publisher": "asm2",
   "engines": {
     "vscode": "^1.85.0"

@@ -35,18 +35,12 @@ keyword mean, [%dst, %xs] (
 keyword median, [%dst, %xs] (
     collect %%data, %%x in %xs -> float(%%x);
     slices.Sort(%%data);
-    var %%lo, len(%%data);
-    var %%hi, %%lo;
-    sub %%lo, 1;
-    div %%lo, 2;
-    div %%hi, 2;
+    var %%lo, div(sub(len(%%data), 1), 2);
+    var %%hi, div(len(%%data), 2);
     var %dst, math.NaN();
     match len(%%data) (
         case jg 0 (
-            div %dst, %%data[%%lo], 2.0;
-            var %%half, %%data[%%hi];
-            div %%half, 2.0;
-            add %dst, %%half;
+            mov %dst, add(div(%%data[%%lo], 2.0), div(%%data[%%hi], 2.0));
         )
     )
 )
@@ -108,8 +102,79 @@ keyword ceil, [%dst, %x] (var %dst, math.Ceil(float(%x));)
 
 keyword lerp, [%dst, %start, %end, %t] (
     var %%a, float(%start);
-    var %dst, float(%end);
-    sub %dst, %%a;
-    mul %dst, float(%t);
-    add %dst, %%a;
+    var %dst, add(%%a, mul(sub(float(%end), %%a), float(%t)));
+)
+
+// Vector operations accumulate in floating point.
+keyword dot, [%dst, %left, %right] (
+    var %%a, %left;
+    var %%b, %right;
+    var %dst, math.NaN();
+    match len(%%a) (
+        case len(%%b) (
+            fold %%total, %%i in range(len(%%a)), 0.0 ->
+                add(%%total, mul(float(%%a[%%i]), float(%%b[%%i])));
+            mov %dst, %%total;
+        )
+    )
+)
+keyword magnitude, [%dst, %xs] (
+    fold %dst, %%x in %xs, 0.0 -> math.Hypot(%dst, float(%%x));
+)
+keyword rms, [%dst, %xs] (
+    var %%data, %xs;
+    var %dst, div(magnitude(%%data), sqrt(len(%%data)));
+)
+keyword hypot, [%dst, %x, %y] (var %dst, math.Hypot(float(%x), float(%y));)
+keyword distance, [%dst, %x1, %y1, %x2, %y2] (
+    var %dst, hypot(sub(float(%x2), float(%x1)), sub(float(%y2), float(%y1)));
+)
+keyword percent, [%dst, %part, %whole] (
+    var %dst, mul(div(float(%part), float(%whole)), 100.0);
+)
+keyword remap, [%dst, %x, %lo, %hi, %start, %end] (
+    var %%x, float(%x);
+    var %%lo, float(%lo);
+    var %%width, sub(float(%hi), %%lo);
+    var %dst, lerp(%start, %end, div(sub(%%x, %%lo), %%width));
+)
+keyword smoothstep, [%dst, %lo, %hi, %x] (
+    var %%t, clamp(remap(%x, %lo, %hi, 0.0, 1.0), 0.0, 1.0);
+    var %dst, mul(square(%%t), sub(3.0, mul(2.0, %%t)));
+)
+
+// Reject invalid indices with -1. Integer overflow follows Go.
+keyword factorial, [%dst, %n] (
+    var %%n, %n;
+    fold %dst, %%i in range(%%n), 1 -> mul(%dst, add(%%i, 1));
+    match %%n (case jl 0 (mov %dst, -1;))
+)
+keyword fibonacci, [%dst, %n] (
+    var %%n, %n;
+    var %dst, 0;
+    var %%b, 1;
+    repeat %%n (
+        var %%next, add(%dst, %%b);
+        mov %dst, %%b;
+        mov %%b, %%next;
+    )
+    match %%n (case jl 0 (mov %dst, -1;))
+)
+keyword isprime, [%dst, %n] (
+    var %%n, %n;
+    var %dst, ge(%%n, 2);
+    var %%factor, 2;
+%%test:
+    cmp %%factor, div(%%n, %%factor);
+    jg %%done;
+    cmp mod(%%n, %%factor), 0;
+    je %%composite;
+    add %%factor, 1;
+    jmp %%test;
+%%composite:
+    mov %dst, FALSE;
+%%done:
+)
+keyword primes, [%dst, %limit] (
+    collect %dst, %%n in range(%limit), cmp isprime(%%n), je TRUE;
 )

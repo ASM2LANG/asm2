@@ -114,25 +114,12 @@ func (c *compiler) collect(fold bool) {
 }
 
 func (c *compiler) collectValue() value {
-	if op := arithmetic[c.tok]; op != "" {
+	if arithmetic[c.tok] != "" && c.cursor < len(c.tokens) && c.tokens[c.cursor].tok != "(" {
+		op, p := c.tok, c.pos
 		c.next()
 		a := c.expr()
 		c.expect(",")
-		b := c.expr()
-		if a.typ != b.typ {
-			fail(c.start, "collect arithmetic requires matching types")
-		}
-		return value{a.code + " " + op + " " + b.code, a.typ}
-	} else if c.take("call") {
-		fn, typ := c.callable(c.ident(), c.start)
-		if typ == "" {
-			fail(c.start, "collect needs a function with a result")
-		}
-		var args []string
-		for _, arg := range c.arguments() {
-			args = append(args, arg.code)
-		}
-		return value{fn.code + "(" + strings.Join(args, ",") + ")", typ}
+		return c.operation(op, []value{a, c.expr()}, p)
 	}
 	return c.expr()
 }

@@ -12,6 +12,8 @@ const onig = require('vscode-oniguruma');
   for (const [line, word, scope] of [
     ['import "lib.asm2";', 'import', 'storage.modifier'],
     ['keyword pos, [%s] (', 'pos', 'entity.name.function'],
+    ['say and(lt(x, 4), not(done));', 'and', 'keyword.operator'],
+    ['say gt(mul(a, b), 5);', 'gt', 'keyword.operator'],
     ['fold total, i in range(5), 0 -> add total, i;', 'fold', 'keyword.operator'],
     ['collect out, x in xs;', 'collect', 'keyword.operator'],
     ['match x (case _ ())', 'match', 'keyword.control'],

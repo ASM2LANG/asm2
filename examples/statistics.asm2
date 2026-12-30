@@ -5,21 +5,12 @@ import "std/text";
 // Negative readings indicate missing samples.
 var readings, [20, -1, 24, 23, 18, -1, 25];
 collect valid, x in readings, jge 0;
-occurrences missing, readings, -1;
-mean avg, valid;
-median middle, valid;
-stddev spread, valid;
 
-normalize title, "  SENSOR   Readings  ";
-upper header, title;
-say header;
-say "missing", missing;
-say "mean", avg, "median", middle;
-fmt.Printf("standard deviation %.2f\n", spread);
+say upper(normalize("  SENSOR   Readings  "));
+say "missing", occurrences(readings, -1);
+say "mean", mean(valid), "median", median(valid);
+fmt.Printf("standard deviation %.2f\n", stddev(valid));
 
-sorted ascending, valid;
-reversed descending, ascending;
-take top, descending, 3;
+take top, reversed(sorted(valid)), 3;
 collect labels, n in top -> strconv.Itoa(n);
-jointext ranking, labels, ", ";
-say "top three", ranking;
+say "top three", jointext(labels, ", ");

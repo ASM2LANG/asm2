@@ -23,7 +23,7 @@
   {"name":"storage.modifier.asm2","match":"\\b(var|const|token|construction|enum|alias|import)\\b"},
   {"name":"keyword.control.asm2","match":"\\b(match|case|jmp|je|jne|jl|jle|jg|jge|ret|call|call_from_go|push|ifparse|then_do)\\b"},
   {"name":"keyword.operator.match.asm2","match":"\\b(is|in|at)\\b(?=\\s*,)"},
-  {"name":"keyword.operator.asm2","match":"->|\\b(collect|fold|range|len|in|mov|add|sub|mul|div|mod|cmp|print|say|embed|reject|try|readfile|writefile|load|save|parse|lex|staticly_analyze|declare|run|tokenize|encode|split|get|set|countof|quasiquote|quote|unquote|splice|concat|equal|first|rest|repeat|if)\\b"},
+  {"name":"keyword.operator.asm2","match":"->|\\b(collect|fold|range|len|in|mov|add|sub|mul|div|mod|eq|ne|lt|le|gt|ge|and|or|not|cmp|print|say|embed|reject|try|readfile|writefile|load|save|parse|lex|staticly_analyze|declare|run|tokenize|encode|split|get|set|countof|quasiquote|quote|unquote|splice|concat|equal|first|rest|repeat|if)\\b"},
   {"name":"entity.name.function.asm2","match":"[\\p{L}_]\\w*(?=\\s*\\(|(?<=\\w)\\[(?:[^;()]*)\\]\\s*\\()"},
   {"name":"entity.name.namespace.asm2","match":"[\\p{L}_]\\w*(?=\\.)"},
   {"name":"punctuation.separator.asm2","match":"[,;:]"}

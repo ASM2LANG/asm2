@@ -34,7 +34,6 @@ func asmInkLower(asmParam_code asmDocument, asmParam_start int, asmParam_limit i
 	var fields []string
 	var asm_asmMacro2_args string
 	var asmRepeat272 int
-	var registers []int
 	var args []string
 	var asm_asmMacro36_args string
 	out = asmInkGo0.Builder{}
@@ -406,19 +405,14 @@ asmLabel_callFunction:
 	out.WriteString(asmInkGo1.Sprintf("enter%d: add callDepth, 1;", pc))
 	out.WriteString("\n")
 	out.WriteString(asmInkGo1.Sprintf("call r%d, inkF%d(callDepth", a, n))
-	registers = []int{}
+	args = []string{}
 	for asmItem1803 := range argc {
 		_ = asmItem1803
-		registers = append(registers, a+asmItem1803)
+		args = append(args, asmInkGo1.Sprintf("r%d", (a+asmItem1803)))
 	}
-	args = []string{}
-	for _, asmItem1816 := range registers {
-		_ = asmItem1816
-		args = append(args, asmInkGo1.Sprintf("r%d", asmItem1816))
-	}
-	switch asmMatch1832 := len(args); {
-	case asmMatch1832 > 0:
-		_ = asmMatch1832
+	switch asmMatch1824 := len(args); {
+	case asmMatch1824 > 0:
+		_ = asmMatch1824
 		asm_asmMacro36_args = asmInkGo0.Join(args, ", ")
 		_ = asm_asmMacro36_args
 		out.WriteString(", ")

@@ -20,9 +20,7 @@ keyword indices, [%dst, %count] (
 
 keyword span, [%dst, %start, %stop] (
     var %%start, %start;
-    var %%count, %stop;
-    sub %%count, %%start;
-    collect %dst, %%i in range(%%count) -> add %%start, %%i;
+    collect %dst, %%i in range(sub(%stop, %%start)) -> add %%start, %%i;
 )
 
 keyword length, [%dst, %src] (var %dst, len(%src);)
@@ -50,15 +48,12 @@ keyword without, [%dst, %src, %value] (
 )
 
 keyword take, [%dst, %src, %count] (
-    var %%items, %src;
-    var %%n, %count;
-    collect %dst, %%i in range(len(%%items)), jl %%n -> %%items[%%i];
+    sublist %dst, %src, 0, %count;
 )
 
 keyword skip, [%dst, %src, %count] (
     var %%items, %src;
-    var %%n, %count;
-    collect %dst, %%i in range(len(%%items)), jge %%n -> %%items[%%i];
+    sublist %dst, %%items, %count, len(%%items);
 )
 
 keyword insertat, [%dst, %src, %index, %value] (
@@ -69,9 +64,7 @@ keyword insertat, [%dst, %src, %index, %value] (
 keyword removeat, [%dst, %src, %index] (
     copylist %%items, %src;
     var %%i, %index;
-    var %%end, %%i;
-    add %%end, 1;
-    var %dst, slices.Delete(%%items, %%i, %%end);
+    var %dst, slices.Delete(%%items, %%i, add(%%i, 1));
 )
 
 keyword appenditem, [%dst, %src, %value] (
@@ -95,4 +88,90 @@ keyword lastof, [%dst, %src, %fallback] (
             mov %dst, %%items[%%n];
         )
     )
+)
+
+// Half-open interval [start, stop), clipped to the list bounds.
+keyword sublist, [%dst, %src, %start, %stop] (
+    var %%items, %src;
+    var %%lo, %start;
+    var %%hi, %stop;
+    match %%lo (case jl 0 (mov %%lo, 0;))
+    match %%hi (
+        case jl 0 (mov %%hi, 0;)
+        case jg len(%%items) (mov %%hi, len(%%items);)
+    )
+    collect %dst, %%i in range(sub(%%hi, %%lo)) -> %%items[add(%%lo, %%i)];
+)
+
+keyword takelast, [%dst, %src, %count] (
+    var %%items, %src;
+    var %%n, %count;
+    match %%n (case jl 0 (mov %%n, 0;))
+    sublist %dst, %%items, sub(len(%%items), %%n), len(%%items);
+)
+
+keyword stride, [%dst, %src, %step] (
+    var %%items, %src;
+    var %%step, %step;
+    collect %dst, %%i in range(len(%%items)), cmp %%step, jg 0,
+        cmp mod(%%i, %%step), je 0 -> %%items[%%i];
+)
+
+keyword chunked, [%dst, %src, %size] (
+    copylist %%items, %src;
+    var %%size, %size;
+    collect %dst, %%i in range(len(%%items)), cmp %%size, jg 0,
+        cmp mod(%%i, %%size), je 0 -> sublist(%%items, %%i, add(%%i, %%size));
+)
+
+// Positive amounts rotate left. With no items the projection never runs.
+keyword rotate, [%dst, %src, %amount] (
+    var %%items, %src;
+    var %%shift, %amount;
+    var %%n, len(%%items);
+    match %%n (
+        case jg 0 (mov %%shift, mod(add(mod(%%shift, %%n), %%n), %%n);)
+    )
+    collect %dst, %%i in range(%%n) -> %%items[mod(add(%%i, %%shift), %%n)];
+)
+
+keyword zip, [%dst, %left, %right] (
+    var %%a, %left;
+    var %%b, %right;
+    collect %dst, %%i in range(len(%%a)), jl len(%%b) -> [%%a[%%i], %%b[%%i]];
+)
+
+// Unlike unique, distinct preserves first-occurrence order.
+keyword distinct, [%dst, %src] (
+    var %%items, %src;
+    take %dst, %%items, 0;
+    var %%i, 0;
+    repeat len(%%items) (
+        match slices.Contains(%dst, %%items[%%i]) (
+            case FALSE (mov %dst, slices.Insert(%dst, len(%dst), %%items[%%i]);)
+        )
+        add %%i, 1;
+    )
+)
+
+keyword union, [%dst, %left, %right] (
+    distinct %dst, concat(%left, %right);
+)
+keyword intersection, [%dst, %left, %right] (
+    var %%a, distinct(%left);
+    var %%b, %right;
+    collect %dst, %%x in %%a, cmp slices.Contains(%%b, %%x), je TRUE;
+)
+keyword difference, [%dst, %left, %right] (
+    var %%a, distinct(%left);
+    var %%b, %right;
+    collect %dst, %%x in %%a, cmp slices.Contains(%%b, %%x), je FALSE;
+)
+keyword subset, [%dst, %left, %right] (
+    var %dst, eq(len(difference(%left, %right)), 0);
+)
+keyword positions, [%dst, %src, %value] (
+    var %%items, %src;
+    var %%needle, %value;
+    collect %dst, %%i in range(len(%%items)), cmp %%items[%%i], je %%needle;
 )

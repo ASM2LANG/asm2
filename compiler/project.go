@@ -65,7 +65,7 @@ type project struct {
 	budget    int
 }
 
-func projectTokens(filename, source string, read func(string) ([]byte, error)) []lexeme {
+func projectTokens(filename, source string, read func(string) ([]byte, error)) *project {
 	p := project{
 		read: read, visited: map[string]bool{}, active: map[string]bool{},
 		macros: map[string]macro{}, used: map[string]bool{}, budget: 1_000_000,
@@ -79,7 +79,7 @@ func projectTokens(filename, source string, read func(string) ([]byte, error)) [
 		}
 		p.output = append(p.output, end)
 	}
-	return p.output
+	return &p
 }
 
 // Collect definitions before expanding calls. Dependencies precede their

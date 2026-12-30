@@ -93,6 +93,56 @@ print pack.level;  // 100
 - The Go API `compiler.CompileWithLoader(filename, source, readFile)` accepts
   a custom import reader with the same signature as `os.ReadFile`.
 
+## Nested operands
+
+Keep the instruction first. Supply a destination to write a result, or
+put the inputs in parentheses to use the result inside another instruction.
+
+```asm2
+var points, 0;
+add points, mul(4, 10), 5;
+say points;                        // 45
+say add(mul(4, 10), 5);            // 45
+say and(ge(points, 40), lt(points, 50)); // true
+```
+
+| Form | Meaning |
+| --- | --- |
+| `add(a, b)`, `sub(a, b)`, `mul(a, b)`, `div(a, b)`, `mod(a, b)` | Arithmetic with matching operand types. Integer division truncates toward zero. |
+| `eq(a, b)`, `ne(a, b)`, `lt(a, b)`, `le(a, b)`, `gt(a, b)`, `ge(a, b)` | Boolean comparisons |
+| `and(a, b)`, `or(a, b)`, `not(a)` | Boolean logic. The first two skip the second input when the first decides the result. |
+| `f(x)`, `call f(x)`, `f[int](x)` | Call an asm2 function or closure that returns a value. Generic functions can infer their types. |
+| `sorted(xs)[0]`, `box(x).val` | Index an array or slice result, or read a construction field |
+
+All three standard modules support this syntax. A custom keyword can also
+act as an expression if it declares its first operand as the destination
+and accepts values for the remaining operands.
+
+```asm2
+import "std/list";
+import "std/math";
+
+keyword best, [%dst, %scores, %count] (
+    var %dst, take(reversed(sorted(%scores)), %count);
+)
+
+var scores, [40, 85, 60, 95];
+best winners, scores, 2;
+say winners;                      // [95 85]
+say mean(best(scores, 2));        // 90
+collect bonus, x in winners -> add(x, div(x, 10));
+say bonus;                        // [104 93]
+```
+
+In the expression form, asm2 evaluates each input once, supplies a private
+destination, and keeps local declarations and labels inside the expression.
+The statement form still substitutes operand syntax directly. Use it for
+keywords that need labels, field names or writable operands. Expression
+nesting is limited to 128 levels.
+
+Run [the scoring example](examples/expressions.asm2) with
+`go run . run examples/expressions.asm2`.
+
 ## List comprehensions
 
 `collect` declares a new typed slice. Put the destination first, followed by
@@ -116,8 +166,8 @@ the first failure. By default they compare the current element. Use
 
 After `->` use an operand, a Go expression supported by asm2, a binary
 instruction (`add`, `sub`, `mul`, `div`, `mod`), or an asm2 function such
-as `-> call double[int](x)`. Generic projections require explicit type
-arguments. Omit the arrow to keep the selected elements unchanged.
+as `-> call double[int](x)`. Type arguments can also be inferred, as in
+`-> double(x)`. Omit the arrow to keep the selected elements unchanged.
 The integer remainder instruction also works alone as `mod dst, x, 2;`.
 
 Use `range(n)` inside `collect` and `fold` for indices from zero through
@@ -183,7 +233,7 @@ pos values;
 
 Use `%s` to substitute an operand and `%%name` for a fresh local per
 expansion. The brackets list parameters. The body determines which operand
-types are valid. Each use substitutes the original syntax, so store a
+types are valid. In the statement form each use substitutes the original syntax, so store a
 side-effecting operand in a local to evaluate it once. Keywords may invoke
 other keywords and macros. Recursion and redefinition of instructions are
 rejected. Definitions are shared through ordinary asm2 imports.
@@ -191,17 +241,17 @@ rejected. Definitions are shared through ordinary asm2 imports.
 ## Built-in asm2 modules
 
 Each module is written in asm2 and embedded in the compiler. Import only
-the ones you need. Each instruction declares its first operand as a new
-destination. The list operations leave the source unchanged.
+the ones you need. In statement form each instruction declares its first
+operand as a new destination. In an expression omit the destination. The list operations leave the source unchanged.
 
 See the [full keyword reference](compiler/std/README.md) for operand order,
 return types, indexing and empty-input behavior.
 
 | Import | Operations |
 | --- | --- |
-| [`"std/list"`](compiler/std/list.asm2) | Build ranges, search, count, sort, copy, insert, remove and combine lists |
-| [`"std/math"`](compiler/std/math.asm2) | Totals, products, statistics, GCD, LCM, interpolation and rounding |
-| [`"std/text"`](compiler/std/text.asm2) | Search, split, join, trim, normalize, replace, quote, reverse and pad text |
+| [`"std/list"`](compiler/std/list.asm2) | Build ranges, search, sort, slice, rotate, zip, chunk and combine sets |
+| [`"std/math"`](compiler/std/math.asm2) | Statistics, number theory, vector math, interpolation and rounding |
+| [`"std/text"`](compiler/std/text.asm2) | Search, split, join, normalize, format names, indent and number lines |
 
 ```asm2
 import "std/list";
