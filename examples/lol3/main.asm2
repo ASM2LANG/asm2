@@ -1,0 +1,6 @@
+alias rl, "raylib";
+
+"""
+var x string = "100"
+fmt.Print(x, "\n")
+""", run;
