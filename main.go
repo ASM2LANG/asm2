@@ -48,6 +48,9 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
+	if args[0] == "check" && filepath.Ext(file) == ".aon" {
+		return compiler.CheckAON(file, string(input))
+	}
 	src, err := compiler.Compile(file, string(input))
 	if err != nil {
 		return err

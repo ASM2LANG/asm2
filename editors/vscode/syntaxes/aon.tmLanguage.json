@@ -1,0 +1,8 @@
+{
+  "name": "asm2 Object Notation",
+  "scopeName": "source.aon",
+  "patterns": [
+    {"name":"variable.other.property.aon","match":"\\.[\\p{L}_]\\w*(?=\\s*=)"},
+    {"include":"source.asm2"}
+  ]
+}

@@ -1,5 +1,5 @@
 // Run this entry independently. It uses the same game logic without a window.
-import "../wisps.asm2";
+import "../save.asm2";
 
 macro expect[actual, expected] (
     cmp $actual, $expected;
@@ -97,6 +97,86 @@ expect!(hearts, 1);
 mov hurt, 0;
 call encounter(FALSE);
 expect!(hearts, 0);
+// Test the real filesystem without touching a player's save.
+var [folder, mkdirErr], os.MkdirTemp("", "glowroot-check-*");
+cmp mkdirErr, nil;
+je testSave;
+print mkdirErr;
+os.Exit(1);
+testSave:
+var path, filepath.Join(folder, "world.aon");
+call loadGame(path);
+expect!(toast, "No save yet - press F5 to save");
+mov bag, [0, 19, 6, 4, 12, 2];
+mov slot, WOOD;
+var original, land;
+var supplies, bag;
+var miner, hero;
+call saveGame(path);
+expect!(toast, "World and inventory saved");
+mov land, Land{};
+mov bag, [0,0,0,0,0,0];
+mov won, FALSE;
+mov lit, 0;
+mov slot, SOIL;
+mov hearts, 2;
+mov progress, 7;
+call recall();
+call loadGame(path);
+expect!(toast, "World and inventory loaded");
+expect!(land, original);
+expect!(bag, supplies);
+expect!(slot, WOOD);
+expect!(hero.x, miner.x);
+expect!(hero.y, miner.y);
+expect!(hero.health, miner.health);
+expect!(lit, 3);
+expect!(won, TRUE);
+expect!(hearts, 0);
+expect!(progress, 0);
+
+// Overwriting the same slot must preserve a win after removing a lamp.
+mov land.cells[30][80], AIR;
+mov lit, 2;
+call saveGame(path);
+expect!(toast, "World and inventory saved");
+mov won, FALSE;
+call loadGame(path);
+expect!(lit, 2);
+expect!(won, TRUE);
+
+var saved, Document{};
+load saved, path;
+mov bag[SOIL], 42;
+mov original, land;
+mov supplies, bag;
+mov miner, hero;
+defmacro reject[change] (
+    quasiquote
+        (splice change)
+        call loadGame(path);
+        expect!(toast, "Invalid save - game unchanged");
+        expect!(land, original);
+        expect!(bag, supplies);
+        expect!(hero, miner);
+)
+reject!((writefile path, ".{ .world = ";));
+set saved, 0, "player", "slot";
+reject!((save path, saved;));
+set saved, WOOD, "player", "slot";
+set saved, SHALE, "world", "tiles", 19, 80;
+reject!((save path, saved;));
+set saved, AIR, "world", "tiles", 71, 159;
+reject!((save path, saved;));
+call saveGame(folder);
+expect!(toast, "Save failed - check file access");
+os.Remove(path);
+var cleanupErr, os.Remove(folder);
+cmp cleanupErr, nil;
+je cleaned;
+print cleanupErr;
+os.Exit(1);
+cleaned:
 call recall();
 expect!(hero.y, 446);
 print "Glowroot gameplay checks passed";

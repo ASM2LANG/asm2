@@ -1,10 +1,21 @@
 import "hud.asm2";
+import "save.asm2";
+
+const savePath, "glowroot.aon";
+
+defmacro countdown[counter] (
+    quasiquote
+        cmp (unquote counter), 0;
+        jle %%done;
+        sub (unquote counter), 1;
+    %%done:
+)
 
 rl.InitWindow(SW, SH, "Glowroot  /  asm2");
 rl.SetTargetFPS(60);
 call generate();
 call camera();
-say!("Mine tree bases and crystals   /   H for help");
+say!("F5 Save    F9 Load    H Help");
 mov timer, 360;
 
 frame:
@@ -15,10 +26,15 @@ frame:
     cmp paused, TRUE;
     je resume;
     mov paused, TRUE;
+    mov timer, 0;
     jmp render;
 resume:
     mov paused, FALSE;
 check:
+    cmp rl.IsKeyPressed(rl.KeyF5), TRUE;
+    je saving;
+    cmp rl.IsKeyPressed(rl.KeyF9), TRUE;
+    je loading;
     cmp paused, TRUE;
     je render;
     add tick, 1;
@@ -27,20 +43,17 @@ check:
     jl timers;
     mov scrollPhase, 0;
 timers:
-    cmp burst, 0;
-    jle notice;
-    sub burst, 1;
-notice:
-    cmp timer, 0;
-    jle swing;
-    sub timer, 1;
-swing:
-    cmp hero.swing, 0;
-    jle step;
-    sub hero.swing, 1;
-step:
+    countdown!(burst);
+    countdown!(timer);
+    countdown!(hero.swing);
     call controls();
     call encounter(rl.IsKeyDown(70));
+    jmp render;
+saving:
+    call saveGame(savePath);
+    jmp render;
+loading:
+    call loadGame(savePath);
 render:
     rl.BeginDrawing();
     rl.ClearBackground(plum);

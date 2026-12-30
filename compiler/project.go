@@ -120,7 +120,7 @@ func (p *project) load(filename, source string) {
 					p.load(path, string(data))
 				}
 				continue
-			case "macro":
+			case "macro", "defmacro":
 				p.define(&c)
 				continue
 			}

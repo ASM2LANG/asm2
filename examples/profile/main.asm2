@@ -1,0 +1,26 @@
+import "ops.asm2";
+
+var doc, Document{};
+var err, nil;
+try err, load doc, "player.aon";
+cmp err, nil;
+jne failed;
+
+var name, "";
+var energy, 0;
+var item, "";
+get name, doc, "name";
+get energy, doc, "stats", "energy";
+get item, doc, "items", 1;
+scale!(energy, 2);
+times!(3, (add energy, 1;));
+set doc, energy, "stats", "energy";
+print name, item, energy;
+var text, "";
+encode text, doc;
+print text;
+jmp done;
+
+failed:
+print err;
+done:

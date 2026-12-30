@@ -6,18 +6,20 @@ import (
 )
 
 type macro struct {
+	lisp   bool
 	params map[string]int
 	body   []lexeme
 }
 
 func (p *project) define(c *compiler) {
 	pos := c.pos
+	lisp := c.tok == "defmacro"
 	c.next()
 	name := c.ident()
 	if _, ok := p.macros[name]; ok {
 		fail(pos, "duplicate macro %q", name)
 	}
-	m := macro{params: map[string]int{}}
+	m := macro{lisp: lisp, params: map[string]int{}}
 	c.expect("[")
 	if !c.take("]") {
 		for {
@@ -52,6 +54,9 @@ func (p *project) define(c *compiler) {
 	c.take(";")
 	for i, t := range m.body {
 		if t.tok == "$" {
+			if lisp {
+				fail(t.pos, "use (unquote parameter) in defmacro")
+			}
 			if i+1 == len(m.body) {
 				fail(t.pos, "expected parameter after $")
 			}
@@ -100,7 +105,9 @@ func macroArgs(ts []lexeme) ([][]lexeme, int) {
 		case ")", "]", "}":
 			depth--
 		case ";":
-			fail(pos, "unexpected ; in macro argument")
+			if depth <= 0 {
+				fail(pos, "unexpected ; in macro argument")
+			}
 		}
 	}
 	fail(pos, "unterminated macro invocation")
@@ -159,6 +166,10 @@ func (p *project) expand(ts []lexeme, active map[string]bool) {
 			if p.budget < 0 {
 				fail(call.pos, "macro expansion limit exceeded")
 			}
+		}
+		if m.lisp {
+			env := macroEnv{p, call, m.params, args}
+			body = env.apply(body, 0)
 		}
 		active[call.tok] = true
 		p.expand(body, active)

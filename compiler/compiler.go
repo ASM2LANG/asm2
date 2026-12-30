@@ -42,6 +42,7 @@ type compiler struct {
 	typeDefs   []string
 	defPos     []scanner.Position
 	prints     bool
+	files      bool
 }
 
 // Compile returns formatted Go source or the first source diagnostic.
@@ -171,7 +172,11 @@ func (c *compiler) block(inFunction bool) {
 		case "mov", "add", "sub", "mul", "div":
 			c.assignment(op)
 		default:
-			fail(c.start, "unknown instruction %q", op)
+			if _, ok := fileOps[op]; ok || op == "try" {
+				c.fileOp(op)
+			} else {
+				fail(c.start, "unknown instruction %q", op)
+			}
 		}
 	}
 }
@@ -266,7 +271,7 @@ func name(n string) string {
 	return n
 }
 
-var primitives = map[string]string{"Integer": "int", "Float": "float64", "String": "string", "Bool": "bool", "Atom": "asmAtom"}
+var primitives = map[string]string{"Document": "asmDocument", "Integer": "int", "Float": "float64", "String": "string", "Bool": "bool", "Atom": "asmAtom"}
 
 func (c *compiler) fresh() string {
 	p := c.pos
@@ -291,7 +296,9 @@ func (c *compiler) declare(op string) {
 	}
 	c.expect(",")
 	var v value
-	if op == "var" && c.tok == "call_from_go" && c.symbols[c.tok] == "" {
+	if op == "var" && c.symbols["nil"] == "" && c.take("nil") {
+		v = value{"nil", "error"}
+	} else if op == "var" && c.tok == "call_from_go" && c.symbols[c.tok] == "" {
 		c.next()
 		v = c.goValue(c.goTarget())
 	} else {
@@ -336,6 +343,9 @@ func (c *compiler) fieldType() string {
 		return c.goTypeName(t)
 	}
 	if t := primitives[n]; t != "" {
+		if t == "asmDocument" {
+			c.files = true
+		}
 		return t
 	}
 	if c.structs[name(n)] != nil || c.enums[n] != nil {
@@ -450,6 +460,13 @@ func (c *compiler) primary() value {
 		}
 		return value{strconv.Quote(s), "string"}
 	case scanner.Ident:
+		if t == "Document" {
+			c.files = true
+			c.next()
+			c.expect("{")
+			c.expect("}")
+			return value{"asmDocument{root:map[string]any{}}", "asmDocument"}
+		}
 		if t == "TRUE" || t == "FALSE" {
 			c.next()
 			return value{strings.ToLower(t), "bool"}
@@ -567,7 +584,13 @@ func (c *compiler) refOrMethod(n string, p scanner.Position) (value, string) {
 func (c *compiler) generate() ([]byte, error) {
 	lines := []string{"package main"}
 	lines = append(lines, c.goPackages.lines...)
-	lines = append(lines, "type asmAtom string", "func asmPrint(...any) {}")
+	// Type-check calls with runtime signatures, as for print. Insert the
+	// standalone implementation only after mapping user diagnostics.
+	runtime := "type asmAtom string"
+	if c.files {
+		runtime += "; type asmDocument struct{ root any; _ [0]func() }; func asmFile(string,any,...any)error{return nil};func asmMust(error){}"
+	}
+	lines = append(lines, runtime, "func asmPrint(...any) {}")
 	stub := len(lines) - 1
 	positions := make([]scanner.Position, len(lines))
 	lines = append(lines, c.defs...)
@@ -609,6 +632,9 @@ func (c *compiler) generate() ([]byte, error) {
 		}
 	}
 	lines[stub] = ""
+	if c.files {
+		_, lines[stub-1], _ = strings.Cut(aonSource, "package compiler")
+	}
 	if c.prints {
 		if printer == "" {
 			printer = "fmt"

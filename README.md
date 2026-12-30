@@ -101,9 +101,116 @@ Macros may invoke other macros. Recursive expansion is rejected. The
 compiler checks the expanded instructions in the caller and reports errors
 at the invocation or argument. See [the nested macros](examples/energy/lib/limits.asm2).
 
+## Programmable macros
+
+Use `defmacro` to inspect argument syntax and generate instructions at compile
+time. The outer parentheses contain one Lisp-style form. The same import
+rules, `name!(...);` calls and `%%local` names work with both macro styles.
+
+```asm2
+defmacro scale[dst, factor] (
+    if (equal factor 2)
+        (quasiquote add (unquote dst), (unquote dst);)
+        (quasiquote mul (unquote dst), (unquote factor);)
+)
+defmacro times[n, body] (
+    repeat n (quasiquote (splice body))
+)
+
+var energy, 40;
+scale!(energy, 2);
+times!(3, (add energy, 1;));
+print energy; // 83
+```
+
+The compiler binds each parameter to the original tokens. Passing a variable
+named `two` selects the multiplication branch even if it holds 2 at runtime.
+
+| Form | Result |
+| --- | --- |
+| `(quote print x;)` | Literal instruction tokens |
+| `(quasiquote print (unquote x);)` | Insert the syntax bound to x |
+| `(splice body)` inside quasiquote | Insert the contents of one delimited group, stripping its outer pair |
+| `(equal a b)` | Compare syntax token by token |
+| `(if test yes no)` | Evaluate only the selected branch for TRUE or FALSE |
+| `(first x)`, `(rest x)` | Take or drop the first token or balanced group |
+| `(concat a b ...)` | Join syntax sequences |
+| `(repeat n x)` | Copy the result of x a nonnegative decimal number of times |
+
+Quote literal identifiers. Use a grouped argument like `(add x, 1;)` for
+a block containing commas or semicolons. The evaluator has no file or Go
+access. Nested evaluation and generated code share the compiler's expansion
+limits. A repeated fragment shares its macro-local names across copies.
+
+## asm2 Object Notation (.aon)
+
+Try the [profile project](examples/profile/main.asm2) with
+`go run . run examples/profile`. Validate its data independently with
+`go run . check examples/profile/player.aon` or `compiler.CheckAON(file, text)`.
+
+```aon
+.{
+    .name = "Nova",
+    .mode = .explore,
+    .stats = .{ .energy = 40, .active = TRUE },
+    .items = ["rope", "lamp", "pick"],
+    "last visit" = nil,
+}
+```
+
+A document can hold one object, mixed array, atom, string, integer, float,
+boolean or nil. Objects accept dot identifiers and double-quoted keys.
+Strings support Go escapes and backtick literals. Line and block comments
+and trailing commas are allowed. Duplicate keys, trailing values and nesting
+beyond 128 levels are errors. Encoding sorts and quotes keys and discards
+comments. Data never executes as code.
+
+```asm2
+var doc, Document{};
+var err, nil;
+try err, load doc, "player.aon";
+cmp err, nil;
+jne failed;
+var energy, 0;
+get energy, doc, "stats", "energy";
+add energy, 1;
+set doc, energy, "stats", "energy";
+save "updated.aon", doc;
+jmp done;
+failed:
+print err;
+done:
+```
+
+Declare destinations first. A new `Document{}` starts as an empty object.
+Paths are comma-separated string keys and zero-based integer indexes. Omit
+the path to operate on the root.
+
+| Instruction | Effect |
+| --- | --- |
+| `readfile text, path;` | Read a whole file into a string |
+| `writefile path, text;` | Create or overwrite a text file |
+| `parse doc, text;` | Parse an AON string |
+| `encode text, doc;` | Format a document as AON |
+| `load doc, path;` | Read and parse an AON file |
+| `save path, doc;` | Create or overwrite an AON file |
+| `split doc, text, "\n";` | Split by a literal separator into a document array, retaining empty parts |
+| `get item, doc, "items", 0;` | Read into a matching scalar or another Document |
+| `set doc, item, "items", 0;` | Replace an existing index or add or replace an object key |
+| `countof n, doc, "items";` | Count array elements or object keys |
+
+A scalar read requires an exact type match. Use a Document for a subtree
+or nil. Retrieved containers share their contents. Inserting a Document
+with `set` copies its subtree. Parent containers must already exist.
+
+Prefix any of these instructions with `try err,` to receive a Go error or
+nil on success. Failed reads leave the destination unchanged. Without
+`try`, errors go to stderr and the program exits with status 1. File access
+happens at runtime. The CLI runs from the entry file's directory.
+
 ## VS Code and the language server
 
-The [VS Code extension](editors/vscode) associates `.asm2` files with asm2.
+The [VS Code extension](editors/vscode) recognizes `.asm2` source and validates `.aon` data files.
 It includes TextMate highlighting, compiler diagnostics for unsaved edits,
 completion, hover help, go-to-definition, find references and symbol search.
 Open a trusted project folder to index unopened files. Completion and
@@ -136,7 +243,8 @@ full-document synchronization and reports UTF-16 positions.
 
 Run `go run . run examples/glowroot` to explore a mining and building sandbox
 written in asm2 and raylib. Use A/D to walk, Space to jump and H for help.
-Craft three lanterns and hang them at least 10m underground.
+Craft three lanterns and hang them at least 10m underground. Press F5 to save
+the world and inventory to `glowroot.aon` and F9 to load it.
 
 [Game guide and source](examples/glowroot/README.md) · [Entry point](examples/glowroot/main.asm2)
 

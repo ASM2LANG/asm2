@@ -1,0 +1,10 @@
+// Pick the instruction at expansion time.
+defmacro scale[dst, factor] (
+    if (equal factor 2)
+        (quasiquote add (unquote dst), (unquote dst);)
+        (quasiquote mul (unquote dst), (unquote factor);)
+)
+
+defmacro times[n, body] (
+    repeat n (quasiquote (splice body))
+)

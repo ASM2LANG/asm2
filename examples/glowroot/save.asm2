@@ -1,0 +1,216 @@
+import "wisps.asm2";
+
+// A failed read always leaves the live game alone.
+defmacro checked[operation] (
+    quasiquote
+        try err, (splice operation);
+        cmp err, nil;
+        jne failed;
+)
+
+defmacro requireRange[value, minimum, maximum] (
+    quasiquote
+        cmp (unquote value), (unquote minimum);
+        jl failed;
+        cmp (unquote value), (unquote maximum);
+        jg failed;
+)
+
+// One list of inventory keys generates both halves of the save format.
+defmacro itemField[mode, key, index] (
+    if (equal mode (quote store))
+        (quasiquote set inventory, bag[(unquote index)], (unquote key);)
+        (quasiquote
+            checked!((get supplies[(unquote index)], inventory, (unquote key)));
+            requireRange!(supplies[(unquote index)], 0, 1000000000);
+        )
+)
+defmacro inventoryFields[mode] (
+    quasiquote
+        itemField!((unquote mode), "soil", SOIL);
+        itemField!((unquote mode), "shale", SHALE);
+        itemField!((unquote mode), "timber", WOOD);
+        itemField!((unquote mode), "sparkstone", SPARK);
+        itemField!((unquote mode), "lantern", LAMP);
+)
+
+// Integer arrays print with brackets and spaces. Replace only the
+// separators to get nested AON arrays without thousands of set calls.
+defmacro storeGrid[key, values] (
+    quasiquote
+        checked!((parse grid, strings.ReplaceAll(fmt.Sprint((unquote values)), " ", ",")));
+        set world, grid, (unquote key);
+)
+
+closure saveGame[string path] (
+    var (
+        err, nil; doc, Document{}; world, Document{};
+        player, Document{}; inventory, Document{}; grid, Document{};
+    )
+    set doc, 1, "version";
+    storeGrid!("surface", land.surface);
+    storeGrid!("tiles", land.cells);
+    storeGrid!("flecks", land.fleck);
+    set world, won, "awakened";
+    set doc, world, "world";
+
+    inventoryFields!(store);
+    set player, inventory, "inventory";
+    set player, slot, "slot";
+    set player, hero.health, "health";
+    set player, hero.x, "x";
+    set player, hero.y, "y";
+    set player, hero.vy, "vy";
+    set player, hero.facing, "facing";
+    set player, hero.grounded, "grounded";
+    set doc, player, "player";
+
+    // Publish a complete file in one rename, keeping the last good save
+    // if writing the temporary file fails.
+    var [file, createErr], os.CreateTemp(filepath.Dir(path), ".glowroot-*");
+    cmp createErr, nil;
+    jne failed;
+    var temp, file.Name();
+    call err, file.Close();
+    cmp err, nil;
+    jne cleanup;
+    try err, save temp, doc;
+    cmp err, nil;
+    jne cleanup;
+    call err, os.Rename(temp, path);
+    cmp err, nil;
+    jne cleanup;
+    say!("World and inventory saved");
+    ret;
+cleanup:
+    os.Remove(temp);
+failed:
+    say!("Save failed - check file access");
+)
+
+defmacro sizeIs[container, expected] (
+    quasiquote
+        checked!((countof size, (unquote container)));
+        cmp size, (unquote expected);
+        jne failed;
+)
+
+closure loadGame[string path] (
+    var (
+        err, nil; doc, Document{}; world, Document{}; player, Document{};
+        inventory, Document{}; version, 0; size, 0;
+        surface, Document{}; tiles, Document{}; flecks, Document{};
+        tileRow, Document{}; fleckRow, Document{};
+        nextLand, Land{}; miner, Miner{}; supplies, [0,0,0,0,0,0];
+        selected, 0; awakened, FALSE; lamps, 0;
+        row, 0; col, 0; cell, 0; wall, FALSE;
+    )
+    try err, load doc, path;
+    cmp err, nil;
+    je validate;
+    cmp os.IsNotExist(err), TRUE;
+    jne failed;
+    say!("No save yet - press F5 to save");
+    ret;
+validate:
+    checked!((get version, doc, "version"));
+    cmp version, 1;
+    jne failed;
+    checked!((get player, doc, "player"));
+    checked!((get inventory, player, "inventory"));
+    inventoryFields!(restore);
+    checked!((get selected, player, "slot"));
+    requireRange!(selected, SOIL, LAMP);
+    checked!((get miner.health, player, "health"));
+    requireRange!(miner.health, 1, 5);
+    checked!((get miner.x, player, "x"));
+    checked!((get miner.y, player, "y"));
+    checked!((get miner.vy, player, "vy"));
+    requireRange!(miner.vy, -13, 14);
+    checked!((get miner.facing, player, "facing"));
+    requireRange!(miner.facing, -1, 1);
+    cmp miner.facing, 0;
+    je failed;
+    checked!((get miner.grounded, player, "grounded"));
+
+    checked!((get world, doc, "world"));
+    checked!((get awakened, world, "awakened"));
+    checked!((get surface, world, "surface"));
+    checked!((get tiles, world, "tiles"));
+    checked!((get flecks, world, "flecks"));
+    sizeIs!(surface, COLS);
+    sizeIs!(tiles, ROWS);
+    sizeIs!(flecks, ROWS);
+heights:
+    checked!((get nextLand.surface[col], surface, col));
+    requireRange!(nextLand.surface[col], 16, 24);
+    add col, 1;
+    cmp col, COLS;
+    jl heights;
+rows:
+    checked!((get tileRow, tiles, row));
+    checked!((get fleckRow, flecks, row));
+    sizeIs!(tileRow, COLS);
+    sizeIs!(fleckRow, COLS);
+    mov col, 0;
+columns:
+    checked!((get nextLand.fleck[row][col], fleckRow, col));
+    requireRange!(nextLand.fleck[row][col], 0, 99);
+    checked!((get cell, tileRow, col));
+    mov nextLand.cells[row][col], cell;
+    cmp row, 71;
+    jl editable;
+    cmp cell, ROOT;
+    jne failed;
+    jmp advance;
+editable:
+    requireRange!(cell, AIR, TREE);
+    cmp cell, LAMP;
+    jne advance;
+    cmp row, DEEP;
+    jl advance;
+    add lamps, 1;
+advance:
+    add col, 1;
+    cmp col, COLS;
+    jl columns;
+    add row, 1;
+    cmp row, ROWS;
+    jl rows;
+
+    // Reuse the movement collision rules for both spawn points.
+    var previous, land;
+    mov land, nextLand;
+    call wall, blocked(miner.x, miner.y);
+    cmp wall, TRUE;
+    je rollback;
+    call wall, blocked(1924, 446);
+    cmp wall, TRUE;
+    je rollback;
+    mov hero, miner;
+    mov bag, supplies;
+    mov slot, selected;
+    mov lit, lamps;
+    mov won, awakened;
+    cmp lamps, 3;
+    jl reset;
+    mov won, TRUE;
+reset:
+    mov hearts, 0;
+    mov wispWait, 60;
+    mov hurt, 0;
+    mov attack, 0;
+    mov hero.grace, 90;
+    mov burst, 0;
+    mov progress, 0;
+    mov digX, -1;
+    mov digY, -1;
+    mov valid, FALSE;
+    call camera();
+    say!("World and inventory loaded");
+    ret;
+rollback:
+    mov land, previous;
+failed:
+    say!("Invalid save - game unchanged");
+)

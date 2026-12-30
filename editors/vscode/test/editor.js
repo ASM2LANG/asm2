@@ -35,7 +35,7 @@ exports.run = async function() {
     const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'asm2-editor-'));
     const lib = path.join(folder, 'math.asm2');
     const entry = path.join(folder, 'main.asm2');
-    fs.writeFileSync(lib, 'macro bump[x] (add $x, 1; )');
+    fs.writeFileSync(lib, 'defmacro bump[x] (quasiquote add (unquote x), 1;)');
     fs.writeFileSync(entry, 'import "math.asm2";\nvar x, 1;\nbump!(x);');
     const main = await vscode.workspace.openTextDocument(entry);
     await vscode.window.showTextDocument(main);
@@ -56,6 +56,13 @@ exports.run = async function() {
     await waitFor(() => mainErrors().length === 0);
     await vscode.window.showTextDocument(helper);
     await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
+    await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+    const config = path.join(folder, 'bad.aon');
+    fs.writeFileSync(config, '.{ .x = 1, .x = 2 }');
+    const data = await vscode.workspace.openTextDocument(config);
+    await vscode.window.showTextDocument(data);
+    assert.equal(data.languageId, 'asm2-aon');
+    await waitFor(() => vscode.languages.getDiagnostics(data.uri).some(e => e.message.includes('duplicate key')));
     await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
     if (process.env.ASM2_TEST_RESULT) fs.writeFileSync(process.env.ASM2_TEST_RESULT, 'passed');
     console.log('asm2 VS Code tests passed');

@@ -11,6 +11,8 @@ const onig = require('vscode-oniguruma');
   const grammar = await registry.loadGrammar('source.asm2');
   for (const [line, word, scope] of [
     ['import "lib.asm2";', 'import', 'storage.modifier'],
+    ['defmacro twice[x] (', 'twice', 'entity.name.function'],
+    ['try err, load doc, path;', 'load', 'keyword.operator'],
     ['macro cap[x] (', 'cap', 'entity.name.function'],
     ['cap!(x);', 'cap!', 'entity.name.function.macro'],
     ['mov $dst, 1;', '$dst', 'variable.parameter.macro'],

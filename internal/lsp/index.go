@@ -77,6 +77,19 @@ func tokens(text string) []token {
 }
 
 var help = map[string]string{
+	"defmacro":     "defmacro name[params] (quasiquote ... (unquote param) ...)",
+	"Document":     "var doc, Document{};   An AON value, initially an empty object.",
+	"try":          "try err, load doc, path;   Store file instruction errors in var err, nil;",
+	"readfile":     "readfile text, path;",
+	"writefile":    "writefile path, text;",
+	"load":         "load doc, path;   Read and parse AON.",
+	"save":         "save path, doc;   Write AON.",
+	"parse":        "parse doc, text;",
+	"encode":       "encode text, doc;",
+	"split":        "split doc, text, separator;",
+	"get":          "get dest, doc, key, index, ...;",
+	"set":          "set doc, value, key, index, ...;",
+	"countof":      "countof dest, doc, key, ...;   Array length or object key count.",
 	"import":       "import \"lib/file.asm2\";   Load a relative file once.",
 	"macro":        "macro name[params] ( ... )   Use $param and %%local. Invoke with name!(args);",
 	"fn":           "fn name[type param] -> type ( ... )",
@@ -137,7 +150,7 @@ func index(ts []token) ([]symbol, []int, []block) {
 			current = child
 		}
 		switch t.text {
-		case "fn", "closure", "macro":
+		case "fn", "closure", "macro", "defmacro":
 			if at(i+2) != "[" {
 				continue
 			}

@@ -22,7 +22,7 @@ func (c *compiler) infer(target string, args []value) *types.Signature {
 	}
 	lines := []string{"package main"}
 	lines = append(lines, c.goPackages.lines...)
-	lines = append(lines, "type asmAtom string")
+	lines = append(lines, "type asmAtom string; type asmDocument struct{ root any; _ [0]func() }")
 	lines = append(lines, c.typeDefs...)
 	lines = append(lines, "func asmInfer("+strings.Join(params, ",")+") { "+target+"("+strings.Join(names, ",")+") }")
 	fs := token.NewFileSet()

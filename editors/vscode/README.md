@@ -1,5 +1,7 @@
 # asm2 Language
 
+Open an `.aon` file for asm2 Object Notation highlighting and live validation. The editor also recognizes file instructions and `defmacro` definitions.
+
 Open an `.asm2` file for syntax highlighting, compiler diagnostics, completion, hover, go-to-definition find references and project-wide symbol search. Go-to-definition works on relative imports, functions and macros. Changes to an unsaved dependency recheck its callers.
 
 The extension includes a native asm2 language server. Open a trusted folder and put Go on your PATH to check Go package calls. Go dependencies resolve from the asm2 entry file’s directory. To use another build, set `asm2.serverPath` to its absolute path and reload the window. The extension never runs your asm2 program.

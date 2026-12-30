@@ -2,7 +2,7 @@
   "name": "asm2-language",
   "displayName": "asm2 Language",
   "description": "asm2 syntax highlighting, diagnostics, completions, hover and navigation.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "publisher": "asm2",
   "engines": {
     "vscode": "^1.85.0"
@@ -28,6 +28,16 @@
           ".asm2"
         ],
         "configuration": "./language-configuration.json"
+      },
+      {
+        "id": "asm2-aon",
+        "aliases": [
+          "asm2 Object Notation",
+          "AON"
+        ],
+        "extensions": [
+          ".aon"
+        ]
       }
     ],
     "grammars": [
@@ -35,6 +45,11 @@
         "language": "asm2",
         "scopeName": "source.asm2",
         "path": "./syntaxes/asm2.tmLanguage.json"
+      },
+      {
+        "language": "asm2-aon",
+        "scopeName": "source.aon",
+        "path": "./syntaxes/aon.tmLanguage.json"
       }
     ],
     "configuration": {

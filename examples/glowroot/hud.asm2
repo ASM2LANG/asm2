@@ -81,6 +81,8 @@ next:
     rl.DrawRectangle(0, 610, SW, 38, ink);
     rl.DrawText(titles[slot], 16, 620, 20, gold);
     rl.DrawText("A/D Move    SPACE Jump    LMB Mine    RMB Place    1-5 Select    C Craft    F Strike    R Recall    H Help", 115, 621, 16, paper);
+    cmp paused, TRUE;
+    je done;
     cmp timer, 0;
     jle done;
     rl.DrawRectangle(302, 554, 452, 36, ink);
@@ -101,5 +103,10 @@ closure guide[] (
     rl.DrawRectangle(244, 397, 565, 2, dusk);
     call caption("F repel wisps    R return home    ESC quit", 421, 18, smoke);
     call caption("1-5 select materials to build with right click", 454, 18, smoke);
-    call caption("H   /   RESUME", 503, 20, gold);
+    call caption("F5 save world and inventory    F9 load", 486, 18, gems);
+    call caption("H   /   RESUME", 519, 20, gold);
+    cmp timer, 0;
+    jle done;
+    call caption(toast, 565, 18, gold);
+done:
 )

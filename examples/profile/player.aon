@@ -1,0 +1,6 @@
+.{
+    .name = "Nova",
+    .mode = .explore,
+    .stats = .{ .energy = 40, .active = TRUE },
+    .items = ["rope", "lamp", "pick"],
+}
