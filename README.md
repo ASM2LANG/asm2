@@ -70,6 +70,31 @@ go build -o asm2 .
 A successful check is silent. To see the Go code that asm2 generates, run
 `./asm2 transpile scores.asm2`.
 
+## Set up raylib and raygui in your own project
+
+The asm2 compiler and language server use the Go module that contains your
+`.asm2` file. If your game lives outside this repository, open a terminal
+in your game's root folder and run these commands once. Skip `go mod init`
+if your project already belongs to a Go module. The last command is only
+needed if you use raygui controls.
+
+```sh
+go mod init mygame
+go get github.com/gen2brain/raylib-go/raylib@v0.63.0
+go get github.com/gen2brain/raylib-go/raygui@v0.63.0
+```
+
+You can then use the aliases from the [raygui example](examples/raygui.asm2).
+
+```asm2
+alias rl, "raylib";
+alias gui, "raygui";
+```
+
+If VS Code still reports `go.mod file not found`, run `go env GOMOD` from
+the folder containing your `.asm2` file. It should print the path to your
+project's `go.mod`. Reload the VS Code window to refresh diagnostics.
+
 ## Explore the examples
 
 | If you’re interested in… | Start here |
