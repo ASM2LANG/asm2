@@ -28,7 +28,7 @@ func asmTokenize(dst *asmDocument, text string, options ...string) error {
 	var scanErr error
 	scan.Error = func(s *asmLexScan.Scanner, msg string) {
 		if scanErr == nil {
-			scanErr = asmLexFmt.Errorf("%s: %s", s.Position, msg)
+			scanErr = &asmParseError{s.Position, msg}
 		}
 	}
 	tokens := []any{}
@@ -131,4 +131,65 @@ next:
 		return true
 	}
 	return false
+}
+
+func asmCustomToken(name string, value any, file string, line, column, offset int) asmDocument {
+	return asmDocument{root: map[string]any{"name": name, "kind": asmAtom(name), "value": value, "text": asmLexFmt.Sprint(value), "file": file, "line": line, "column": column, "offset": offset}}
+}
+
+func asmLex(dst *asmDocument, source string, options ...any) error {
+	file := "<text>"
+	if len(options) > 0 {
+		if f, ok := options[0].(string); ok {
+			file = f
+			options = options[1:]
+		}
+	}
+	operators := []string{file, "==", "!=", "<=", ">=", "->", "&&", "||"}
+	rules := map[string]map[string]any{}
+	for _, opt := range options {
+		if op, ok := opt.(string); ok {
+			operators = append(operators, op)
+			continue
+		}
+		doc, ok := opt.(asmDocument)
+		rule, _ := doc.root.(map[string]any)
+		text, _ := rule["text"].(string)
+		kind, _ := rule["kind"].(asmAtom)
+		if !ok || text == "" || kind == "" || kind == "eof" || kind == "any" {
+			return asmLexFmt.Errorf("invalid token rule")
+		}
+		if rules[text] != nil {
+			return asmLexFmt.Errorf("duplicate rule for %q", text)
+		}
+		rules[text] = rule
+		if len(text) > 1 && asmLexStr.Trim(text, "!#$%&()*+,-./:;<=>?@[\\]^{|}~") == "" {
+			operators = append(operators, text)
+		}
+	}
+	var stream asmDocument
+	for spelling := range rules {
+		if err := asmTokenize(&stream, spelling, operators...); err != nil {
+			return err
+		}
+		words := stream.root.([]any)
+		if len(words) != 2 || words[0].(map[string]any)["text"] != spelling {
+			return asmLexFmt.Errorf("token rule %q must match one lexeme", spelling)
+		}
+	}
+	if err := asmTokenize(&stream, source, operators...); err != nil {
+		return err
+	}
+	for _, raw := range stream.root.([]any) {
+		t := raw.(map[string]any)
+		t["file"] = file
+		if def := rules[t["text"].(string)]; def != nil {
+			t["base"] = t["kind"]
+			t["kind"] = def["kind"]
+			t["name"] = def["name"]
+			t["value"] = def["value"]
+		}
+	}
+	*dst = stream
+	return nil
 }

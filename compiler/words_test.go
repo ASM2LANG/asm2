@@ -85,5 +85,5 @@ func TestInkInterpreter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	runProgramInDir(t, filepath.Join(path, "main.asm2"), string(src), "Hello from Ink!\nCounting down...\ntick\ntick\ntick\n", path)
+	runProgramInDir(t, filepath.Join(path, "main.asm2"), string(src), "Hello from Ink!\n1\n2\n6\n24\n120\nOdd score\n45\n3\ntrue\ntick\ntick\ntick\n", path)
 }

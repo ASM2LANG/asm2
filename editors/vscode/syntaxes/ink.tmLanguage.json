@@ -1,0 +1,17 @@
+{
+  "name": "Ink (asm2)",
+  "scopeName": "source.asm2-ink",
+  "patterns": [
+    {"name":"comment.line.ink","match":"//.*$"},
+    {"name":"comment.block.ink","begin":"/\\*","end":"\\*/"},
+    {"name":"string.quoted.double.ink","begin":"\"","end":"\"","patterns":[{"name":"constant.character.escape.ink","match":"\\\\."}]},
+    {"name":"string.quoted.other.ink","begin":"`","end":"`"},
+    {"name":"keyword.control.ink","match":"\\b(if|else|while|return|repeat|say|print)\\b"},
+    {"name":"storage.modifier.ink","match":"\\b(let|fn)\\b"},
+    {"name":"storage.type.ink","match":"\\b(int|float|string|bool)\\b"},
+    {"name":"constant.language.ink","match":"\\b(true|false)\\b"},
+    {"name":"entity.name.function.ink","match":"[\\p{L}_]\\w*(?=\\s*\\()"},
+    {"name":"constant.numeric.ink","match":"\\b[0-9][.0-9_]*\\b"},
+    {"name":"keyword.operator.ink","match":"->|[!<>=+*/%&|-]+"}
+  ]
+}

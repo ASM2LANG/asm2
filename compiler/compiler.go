@@ -44,6 +44,7 @@ type compiler struct {
 	prints     bool
 	files      bool
 	words      bool
+	analysis   bool
 }
 
 // Compile returns formatted Go source or the first source diagnostic.
@@ -92,6 +93,10 @@ func (c *compiler) block(inFunction bool) {
 		c.start = c.pos
 		op, kind := c.tok, c.kind
 		c.next()
+		if kind == inlineGo {
+			c.inline(op)
+			continue
+		}
 		if kind == scanner.Ident && c.take(":") {
 			c.label(op)
 			continue
@@ -114,6 +119,8 @@ func (c *compiler) block(inFunction bool) {
 			continue
 		}
 		switch op {
+		case "token":
+			c.customToken()
 		case "ifparse":
 			c.ifParse()
 		case "then_do":
@@ -234,6 +241,10 @@ func (c *lexer) scan() {
 		c.kind = c.s.Scan()
 		c.pos = c.s.Position
 		t := c.s.TokenText()
+		if t == `""` && c.s.Peek() == '"' {
+			c.inlineBody()
+			return
+		}
 		if t == "—" || (t == "-" && c.tok == ";" && c.s.Peek() == ' ') {
 			for r := c.s.Next(); r != '\n' && r != scanner.EOF; r = c.s.Next() {
 			}
@@ -603,7 +614,11 @@ func (c *compiler) generate() ([]byte, error) {
 		runtime += "; type asmDocument struct{ root any; _ [0]func() }; func asmFile(string,any,...any)error{return nil};func asmMust(error){}"
 	}
 	if c.words {
-		runtime += "; func asmTokenize(*asmDocument,string,...string)error{return nil};func asmMatches(any,bool,int,*int,...any)bool{return false}"
+		runtime += "; func asmCustomToken(string,any,string,int,int,int)asmDocument{return asmDocument{}};" +
+			"func asmLex(*asmDocument,string,...any)error{return nil};" +
+			"func asmAnalyze(*asmDocument,asmDocument)error{return nil};" +
+			"func asmTokenize(*asmDocument,string,...string)error{return nil};" +
+			"func asmMatches(any,bool,int,*int,...any)bool{return false}"
 	}
 	lines = append(lines, runtime, "func asmPrint(...any) {}")
 	stub := len(lines) - 1
@@ -651,6 +666,9 @@ func (c *compiler) generate() ([]byte, error) {
 		_, lines[stub-1], _ = strings.Cut(aonSource, "package compiler")
 		if c.words {
 			lines[stub-1] = withWordRuntime(lines[stub-1])
+			if c.analysis {
+				lines[stub-1] = withAnalysisRuntime(lines[stub-1])
+			}
 		}
 	}
 	if c.prints {

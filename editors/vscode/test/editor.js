@@ -26,7 +26,7 @@ exports.run = async function() {
     assert.equal(defs[0].range.start.line, 0);
     assert((await query('Hover', pos)).length);
     const completions = (await query('CompletionItem', new vscode.Position(2,0))).items;
-    for (const word of ['closure','tokenize','ifparse','then_do']) {
+    for (const word of ['closure','tokenize','ifparse','then_do','token','lex','staticly_analyze']) {
         assert(completions.some(item=>item.label===word));
     }
     const edit = new vscode.WorkspaceEdit();
@@ -66,6 +66,13 @@ exports.run = async function() {
     await vscode.window.showTextDocument(data);
     assert.equal(data.languageId, 'asm2-aon');
     await waitFor(() => vscode.languages.getDiagnostics(data.uri).some(e => e.message.includes('duplicate key')));
+    await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+    const ink = path.join(folder, 'bad.ink');
+    fs.writeFileSync(ink, 'say 1;\nif false { say 1 + "bad"; }');
+    const program = await vscode.workspace.openTextDocument(ink);
+    await vscode.window.showTextDocument(program);
+    assert.equal(program.languageId, 'asm2-ink');
+    await waitFor(() => vscode.languages.getDiagnostics(program.uri).some(e => e.range.start.line === 1 && e.message.includes('expected int')));
     await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
     if (process.env.ASM2_TEST_RESULT) fs.writeFileSync(process.env.ASM2_TEST_RESULT, 'passed');
     console.log('asm2 VS Code tests passed');

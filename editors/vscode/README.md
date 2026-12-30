@@ -1,5 +1,7 @@
 # asm2 Language
 
+Open an `.ink` file for Ink syntax highlighting and live syntax and type diagnostics. asm2 also recognizes `token`, `lex`, `staticly_analyze` and inline Go blocks.
+
 Open an `.aon` file for asm2 Object Notation highlighting and live validation. The editor also recognizes file instructions and `defmacro` definitions.
 
 Open an `.asm2` file for syntax highlighting, compiler diagnostics, completion, hover, go-to-definition find references and project-wide symbol search. Go-to-definition works on relative imports, functions and macros. Changes to an unsaved dependency recheck its callers.

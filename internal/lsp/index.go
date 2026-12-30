@@ -58,6 +58,21 @@ func tokens(text string) []token {
 	scan.Error = func(*scanner.Scanner, string) {}
 	for k := scan.Scan(); k != scanner.EOF; k = scan.Scan() {
 		s := scan.TokenText()
+		if s == `""` && scan.Peek() == '"' {
+			scan.Next()
+			quotes := 0
+			for r := scan.Next(); r != scanner.EOF; r = scan.Next() {
+				if r == '"' {
+					quotes++
+				} else {
+					quotes = 0
+				}
+				if quotes == 3 {
+					break
+				}
+			}
+			continue
+		}
 		if s == "—" || s == "-" && len(ts) > 0 && ts[len(ts)-1].text == ";" && scan.Peek() == ' ' {
 			for r := scan.Next(); r != '\n' && r != scanner.EOF; r = scan.Next() {
 			}
@@ -77,41 +92,45 @@ func tokens(text string) []token {
 }
 
 var help = map[string]string{
-	"tokenize":     "tokenize tokens, source, filename, operator, ...;   Scan into a Document. Filename and operators are optional.",
-	"ifparse":      "ifparse pattern, at, tokens, index; then_do label;   Use in to search anywhere.",
-	"then_do":      "then_do label;   Jump on a matching ifparse pattern.",
-	"at":           "ifparse .word, at, tokens, index; then_do label;   Match at a zero-based index.",
-	"in":           "ifparse .word, in, tokens, found; then_do label;   Optionally store the first matching index.",
-	"defmacro":     "defmacro name[params] (quasiquote ... (unquote param) ...)",
-	"Document":     "var doc, Document{};   An AON value, initially an empty object.",
-	"try":          "try err, load doc, path;   Store file instruction errors in var err, nil;",
-	"readfile":     "readfile text, path;",
-	"writefile":    "writefile path, text;",
-	"load":         "load doc, path;   Read and parse AON.",
-	"save":         "save path, doc;   Write AON.",
-	"parse":        "parse doc, text;   or   parse ifparse, pattern, is, in, source; then_do label;",
-	"encode":       "encode text, doc;",
-	"split":        "split doc, text, separator;",
-	"get":          "get dest, doc, key, index, ...;",
-	"set":          "set doc, value, key, index, ...;",
-	"countof":      "countof dest, doc, key, ...;   Array length or object key count.",
-	"import":       "import \"lib/file.asm2\";   Load a relative file once.",
-	"macro":        "macro name[params] ( ... )   Use $param and %%local. Invoke with name!(args);",
-	"fn":           "fn name[type param] -> type ( ... )",
-	"closure":      "closure name[type param] -> type ( ... )  •  Capture enclosing bindings by reference.",
-	"alias":        "alias local, \"package\";",
-	"var":          "var name, value;   or   var [value, err], pkg.Func();",
-	"const":        "const name, value;",
-	"construction": "construction Name ( field, Type; )",
-	"enum":         "enum Name ( Member; )",
-	"mov":          "mov dest, value;",
-	"add":          "add dest, left, right;   or   add dest, value;",
-	"sub":          "sub dest, left, right;   or   sub dest, value;",
-	"mul":          "mul dest, left, right;   or   mul dest, value;",
-	"div":          "div dest, left, right;   or   div dest, value;",
-	"print":        "print value, ...;",
-	"cmp":          "cmp left, right;   Follow with conditional jumps.",
-	"jmp":          "jmp label;", "je": "je label;   Equal", "jne": "jne label;   Unequal",
+	"token":            "token name, value;   Declare a positioned token rule.",
+	"lex":              "lex tokens, source, filename, rule, ...;   Scan text with custom token rules.",
+	"staticly_analyze": "staticly_analyze program, tokens;   Check the Ink grammar and types before execution.",
+	"run":              "Run the preceding triple-quoted Go block as compiled statements.",
+	"tokenize":         "tokenize tokens, source, filename, operator, ...;   Scan into a Document. Filename and operators are optional.",
+	"ifparse":          "ifparse pattern, at, tokens, index; then_do label;   Use in to search anywhere.",
+	"then_do":          "then_do label;   Jump on a matching ifparse pattern.",
+	"at":               "ifparse .word, at, tokens, index; then_do label;   Match at a zero-based index.",
+	"in":               "ifparse .word, in, tokens, found; then_do label;   Optionally store the first matching index.",
+	"defmacro":         "defmacro name[params] (quasiquote ... (unquote param) ...)",
+	"Document":         "var doc, Document{};   An AON value, initially an empty object.",
+	"try":              "try err, load doc, path;   Store file instruction errors in var err, nil;",
+	"readfile":         "readfile text, path;",
+	"writefile":        "writefile path, text;",
+	"load":             "load doc, path;   Read and parse AON.",
+	"save":             "save path, doc;   Write AON.",
+	"parse":            "parse doc, text;   or   parse ifparse, pattern, is, in, source; then_do label;",
+	"encode":           "encode text, doc;",
+	"split":            "split doc, text, separator;",
+	"get":              "get dest, doc, key, index, ...;",
+	"set":              "set doc, value, key, index, ...;",
+	"countof":          "countof dest, doc, key, ...;   Array length or object key count.",
+	"import":           "import \"lib/file.asm2\";   Load a relative file once.",
+	"macro":            "macro name[params] ( ... )   Use $param and %%local. Invoke with name!(args);",
+	"fn":               "fn name[type param] -> type ( ... )",
+	"closure":          "closure name[type param] -> type ( ... )  •  Capture enclosing bindings by reference.",
+	"alias":            "alias local, \"package\";",
+	"var":              "var name, value;   or   var [value, err], pkg.Func();",
+	"const":            "const name, value;",
+	"construction":     "construction Name ( field, Type; )",
+	"enum":             "enum Name ( Member; )",
+	"mov":              "mov dest, value;",
+	"add":              "add dest, left, right;   or   add dest, value;",
+	"sub":              "sub dest, left, right;   or   sub dest, value;",
+	"mul":              "mul dest, left, right;   or   mul dest, value;",
+	"div":              "div dest, left, right;   or   div dest, value;",
+	"print":            "print value, ...;",
+	"cmp":              "cmp left, right;   Follow with conditional jumps.",
+	"jmp":              "jmp label;", "je": "je label;   Equal", "jne": "jne label;   Unequal",
 	"jl": "jl label;   Less", "jle": "jle label;   Less or equal", "jg": "jg label;   Greater", "jge": "jge label;   Greater or equal",
 	"call":         "call dest, name(args);   or   call name(args);",
 	"call_from_go": "call_from_go \"package\".Function(args);",
@@ -191,7 +210,7 @@ func index(ts []token) ([]symbol, []int, []block) {
 			add(i+1, 12, strings.Join(words, " "), current)
 		case "alias", "enum", "construction":
 			add(i+1, map[string]int{"alias": 2, "enum": 10, "construction": 23}[t.text], t.text+" "+at(i+1), current)
-		case "var", "const":
+		case "var", "const", "token":
 			kind := 13
 			if t.text == "const" {
 				kind = 14

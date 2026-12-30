@@ -2,7 +2,7 @@
   "name": "asm2-language",
   "displayName": "asm2 Language",
   "description": "asm2 syntax highlighting, diagnostics, completions, hover and navigation.",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "publisher": "asm2",
   "engines": {
     "vscode": "^1.85.0"
@@ -38,6 +38,15 @@
         "extensions": [
           ".aon"
         ]
+      },
+      {
+        "id": "asm2-ink",
+        "aliases": [
+          "Ink (asm2)"
+        ],
+        "extensions": [
+          ".ink"
+        ]
       }
     ],
     "grammars": [
@@ -50,6 +59,11 @@
         "language": "asm2-aon",
         "scopeName": "source.aon",
         "path": "./syntaxes/aon.tmLanguage.json"
+      },
+      {
+        "language": "asm2-ink",
+        "scopeName": "source.asm2-ink",
+        "path": "./syntaxes/ink.tmLanguage.json"
       }
     ],
     "configuration": {

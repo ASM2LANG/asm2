@@ -50,7 +50,7 @@ type workspace map[string]*file
 
 func parseFile(uri, text string) *file {
 	f := &file{uri: uri, text: text}
-	if filepath.Ext(filePath(uri)) == ".aon" {
+	if ext := filepath.Ext(filePath(uri)); ext == ".aon" || ext == ".ink" {
 		f.syms, f.scopes, f.blocks = index(nil)
 		return f
 	}
@@ -94,7 +94,7 @@ func (w workspace) scan(uri string) {
 		if d.IsDir() && path != root && (strings.HasPrefix(d.Name(), ".") || d.Name() == "node_modules" || d.Name() == "vendor") {
 			return filepath.SkipDir
 		}
-		if d.Type().IsRegular() && (filepath.Ext(path) == ".asm2" || filepath.Ext(path) == ".aon") {
+		if d.Type().IsRegular() && (filepath.Ext(path) == ".asm2" || filepath.Ext(path) == ".aon" || filepath.Ext(path) == ".ink") {
 			w.disk(path)
 		}
 		return nil
@@ -270,7 +270,9 @@ type report struct {
 
 func (w workspace) checkEntry(root string) report {
 	var err error
-	if filepath.Ext(root) == ".aon" {
+	if filepath.Ext(root) == ".ink" {
+		err = compiler.CheckInk(root, w[root].text)
+	} else if filepath.Ext(root) == ".aon" {
 		err = compiler.CheckAON(root, w[root].text)
 	} else {
 		_, err = compiler.CompileWithLoader(root, w[root].text, w.read)

@@ -6,7 +6,7 @@ const onig = require('vscode-oniguruma');
   await onig.loadWASM(fs.readFileSync(require.resolve('vscode-oniguruma/release/onig.wasm')));
   const registry = new tm.Registry({
     onigLib: Promise.resolve(onig),
-    loadGrammar: async () => require('../syntaxes/asm2.tmLanguage.json')
+    loadGrammar: async scope => scope === 'source.go' ? null : require('../syntaxes/asm2.tmLanguage.json')
   });
   const grammar = await registry.loadGrammar('source.asm2');
   for (const [line, word, scope] of [
@@ -16,6 +16,9 @@ const onig = require('vscode-oniguruma');
     ['tokenize words, input;', 'tokenize', 'keyword.operator'],
     ['ifparse .word, at, words, pos; then_do match;', 'ifparse', 'keyword.control'],
     ['then_do, Token;', 'then_do', 'keyword.control'],
+    ['token x, 10;', 'token', 'storage.modifier'],
+    ['lex t, src;', 'lex', 'keyword.operator'],
+    ['staticly_analyze p, t;', 'staticly_analyze', 'keyword.operator'],
     ['macro cap[x] (', 'cap', 'entity.name.function'],
     ['cap!(x);', 'cap!', 'entity.name.function.macro'],
     ['mov $dst, 1;', '$dst', 'variable.parameter.macro'],

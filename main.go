@@ -3,12 +3,34 @@ package main
 import (
 	"asm2/lang/compiler"
 	"asm2/lang/internal/lsp"
+	"embed"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 )
+
+// Bundle the same asm2 interpreter shipped as the editable example.
+// Ink input stays data, including when it contains Go-looking text.
+//
+//go:embed examples/ink/*.asm2
+var inkSources embed.FS
+
+func runInk(file string) error {
+	const entry = "examples/ink/main.asm2"
+	data, err := inkSources.ReadFile(entry)
+	if err != nil {
+		return err
+	}
+	src, err := compiler.CompileWithLoader(entry, string(data), func(name string) ([]byte, error) {
+		return inkSources.ReadFile(filepath.ToSlash(name))
+	})
+	if err != nil {
+		return err
+	}
+	return runGo(src, ".", []string{file})
+}
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -31,8 +53,13 @@ func run(args []string) error {
 		}
 		return nil
 	}
+	var programArgs []string
+	if len(args) >= 3 && args[0] == "run" && args[2] == "--" {
+		programArgs = args[3:]
+		args = args[:2]
+	}
 	if len(args) != 2 || (args[0] != "transpile" && args[0] != "run" && args[0] != "check") {
-		return fmt.Errorf("usage: asm2 <transpile|check|run> <file.asm2|directory|-> or asm2 stdlib | lsp")
+		return fmt.Errorf("usage: asm2 <transpile|check|run> <file.asm2|directory|-> [-- program-args...] or asm2 <check|run> file.ink or asm2 stdlib | lsp")
 	}
 	file := args[1]
 	var input []byte
@@ -43,10 +70,19 @@ func run(args []string) error {
 		if st, e := os.Stat(file); e == nil && st.IsDir() {
 			file = filepath.Join(file, "main.asm2")
 		}
+		if args[0] == "run" && filepath.Ext(file) == ".ink" {
+			if len(programArgs) > 0 {
+				return fmt.Errorf("Ink does not accept extra arguments")
+			}
+			return runInk(file)
+		}
 		input, err = os.ReadFile(file)
 	}
 	if err != nil {
 		return err
+	}
+	if args[0] == "check" && filepath.Ext(file) == ".ink" {
+		return compiler.CheckInk(file, string(input))
 	}
 	if args[0] == "check" && filepath.Ext(file) == ".aon" {
 		return compiler.CheckAON(file, string(input))
@@ -62,6 +98,10 @@ func run(args []string) error {
 	case "check":
 		return nil
 	}
+	return runGo(src, filepath.Dir(file), programArgs)
+}
+
+func runGo(src []byte, workingDir string, programArgs []string) error {
 	dir, err := os.MkdirTemp("", "asm2-*")
 	if err != nil {
 		return err
@@ -71,8 +111,8 @@ func run(args []string) error {
 	if err := os.WriteFile(path, src, 0600); err != nil {
 		return err
 	}
-	cmd := exec.Command("go", "run", path)
-	cmd.Dir = filepath.Dir(file)
+	cmd := exec.Command("go", append([]string{"run", path}, programArgs...)...)
+	cmd.Dir = workingDir
 	cmd.Stdout, cmd.Stderr, cmd.Stdin = os.Stdout, os.Stderr, os.Stdin
 	return cmd.Run()
 }

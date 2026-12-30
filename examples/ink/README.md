@@ -1,0 +1,88 @@
+# Ink
+
+Ink is a statically checked language with an interpreter written in asm2.
+Try these commands from the repository root.
+
+```sh
+go run . run examples/ink/demo.ink
+go run . check examples/ink/demo.ink
+```
+
+The CLI embeds [main.asm2](main.asm2) and [machine.asm2](machine.asm2).
+To work on the interpreter itself, run the editable asm2 project directly.
+Arguments after `--` go to the program. Relative paths in this mode start in
+`examples/ink/`.
+
+```sh
+go run . run examples/ink
+go run . run examples/ink -- --check demo.ink
+go run . run examples/ink -- demo.ink
+```
+
+## A small program
+
+```ink
+fn total(n: int) -> int {
+    let result = 0;
+    while n > 0 {
+        result = result + n;
+        n = n - 1;
+    }
+    return result;
+}
+
+let score: int = total(5);
+if score >= 10 && score < 20 {
+    print "Double digits!";
+} else {
+    say score;
+}
+repeat 2 { say "Done"; }
+```
+
+The result is `Double digits!` and two lines of `Done`. The
+[demo](demo.ink) also uses recursion and the original `repeat 3 -> "tick";`
+syntax.
+
+## Rules
+
+- Values are `int`, `float`, `string` or `bool`. Declare a local with
+  `let x = 1;` or `let x: int = 1;`. Reassignment preserves its type.
+  Blocks create scopes. Inner declarations can shadow outer names.
+- From tightest to loosest, operators are unary `-` and `!`, then
+  `* / %`, `+ -`, `< <= > >=`, `== !=`, `&&`, and `||`. Use parentheses
+  to group expressions. The last two operators short-circuit.
+- Both operands must have matching types. Integer division truncates
+  toward zero. Remainder requires integers. Strings support concatenation
+  with `+` and lexicographic comparison. Booleans use `true` and `false`.
+- `if`, `else if`, `else` and `while` use braced blocks. Conditions must
+  be booleans. `repeat n { ... }` evaluates its integer count once.
+- Functions are top-level and take typed parameters by value. Calls can
+  precede declarations. Recursion and mutual recursion work. Functions
+  can use their parameters, local variables and other functions. Pass
+  top-level variables explicitly. Every function needs a result type and
+  must return a matching value on all paths the checker can establish.
+- `say expression;` prints one line. `print` is an alias defined with
+  `token say, "print";` in [main.asm2](main.asm2).
+- End simple statements with semicolons. Use `//` or `/* ... */` for
+  comments. Strings accept double quotes with Go escapes or raw backticks.
+
+## How the interpreter works
+
+The asm2 entry point reads the file, defines a custom keyword and calls
+`lex` and `staticly_analyze`. The [analyzer](../../compiler/analysis_runtime.go)
+collects function signatures, parses expressions by precedence, checks
+scopes and types, and emits an instruction list. It checks unused functions
+and both arms of a conditional before execution starts. A successful check
+doesn't guarantee termination or rule out runtime errors such as division by zero.
+
+The [asm2 machine](machine.asm2) executes instructions with a program counter,
+a stack and saved call frames. The checked Document contains `locals` and
+`code`. Each instruction has `op`, `n`, `file`, `line` and `column`.
+Some instructions also carry a type, value or call information. To inspect
+the plan, add `save "plan.aon", program;` after analysis in the entry point.
+
+The machine has 16,384 cells shared by locals and operands and 1,024 call
+frames. Exceeding these limits reports an error at the source instruction.
+The analyzer limits nesting to 512. Ink source is passed to the interpreter
+as data. Only trusted asm2 source can embed Go statements.

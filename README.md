@@ -208,11 +208,76 @@ nil on success. Failed reads leave the destination unchanged. Without
 `try`, errors go to stderr and the program exits with status 1. File access
 happens at runtime. The CLI runs from the entry file's directory.
 
+## Inline Go
+
+Put Go statements between triple quotes and finish with `, run;`.
+
+```asm2
+alias str, "strings";
+var greeting, "hello";
+"""
+greeting = str.ToUpper(greeting)
+fmt.Println(greeting)
+""", run;
+```
+
+The block compiles inside the surrounding function. It can read and update
+asm2 locals and parameters. Declare packages with `alias` outside the block.
+`fmt` is also available directly. Variables introduced inside the block
+stay local to it. The compiler parses and type-checks the Go before execution.
+A triple quote ends the block even inside a Go string or comment.
+
+**Only run trusted asm2 source.** Inline Go runs with the program's full
+permissions. This feature accepts literal source code only. Reading a file
+into a string cannot turn that string into a Go block.
+
+Use `go run . run path/to/main.asm2 -- arg1 arg2` to pass program arguments.
+The [Ink entry point](examples/ink/main.asm2) reads them with an alias for
+`os` and an inline Go block.
+
+## Custom tokens, lexical analysis and type checking
+
+```asm2
+token x, 10;
+token say, "emit";
+var tokens, Document{};
+var plan, Document{};
+lex tokens, "emit 10 + 2;", "sample.ink", x, say;
+staticly_analyze plan, tokens;
+
+var n, 0;
+get n, tokens, 1, "value";
+print n; // 10
+```
+
+- `token x, 10;` declares a Document with `name`, `kind` (`.x`), typed
+  `value`, `text`, `file`, `line`, `column` and byte `offset`. The location
+  points to the declaration's name. Use `get` to read its fields.
+- `lex` scans the source into a Document array. The optional first string
+  after the source names the input. Subsequent arguments can be token
+  declarations or punctuation operators. Each rule matches one complete
+  spelling. Duplicate rules and invalid spellings produce errors.
+  The lexer recognizes `==`, `!=`, `<=`, `>=`, `->`, `&&` and `||` by default.
+- Matched tokens use the custom name, kind and value, retain their original
+  kind as `base`, and point to the occurrence in the input. For example,
+  `ifparse .x, at, tokens, 1; then_do found;` matches the integer above.
+  These are language tokens, with no trained vocabulary or subword model.
+- `staticly_analyze plan, tokens;` checks the [Ink grammar](examples/ink/README.md)
+  and produces a typed instruction list without executing it. Token names
+  such as `say`, `let` and `while` can define alternative keyword spellings.
+  Other custom kinds use the original lexical kind during analysis.
+  For a different grammar, use `lex` with your own `ifparse` rules.
+- Prefix either operation with `try err,` to handle errors. A failed
+  operation preserves its destination. Use `asm2 check file.ink` or
+  `compiler.CheckInk(file, source)` to check a file with the demo dialect.
+
 ## Word parsing and writing a language
 
 Try the [Ink interpreter](examples/ink/main.asm2) with
 `go run . run examples/ink`. Edit [demo.ink](examples/ink/demo.ink) to change
-its input. Ink implements string variables, output and a repeat instruction.
+its input. You can also run `go run . run examples/ink/demo.ink`.
+[Ink](examples/ink/README.md) has typed variables, arithmetic, comparisons,
+conditionals, loops and recursive functions.
 
 ```text
 let greeting = "Hello from Ink!";
@@ -310,7 +375,7 @@ string search exits on lexical errors, like a bare `tokenize`.
 
 ## VS Code and the language server
 
-The [VS Code extension](editors/vscode) recognizes `.asm2` source and validates `.aon` data files.
+The [VS Code extension](editors/vscode) recognizes `.asm2` source, validates `.aon` data files and checks `.ink` syntax and types.
 It includes TextMate highlighting, compiler diagnostics for unsaved edits,
 completion, hover help, go-to-definition, find references and symbol search.
 Open a trusted project folder to index unopened files. Completion and

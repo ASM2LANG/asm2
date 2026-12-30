@@ -24,17 +24,19 @@ var fileOps = map[string]struct {
 	inputs []string
 	path   bool
 }{
-	"tokenize":  {"asmDocument", []string{"string"}, false},
-	"readfile":  {"string", []string{"string"}, false},
-	"writefile": {"", []string{"string", "string"}, false},
-	"load":      {"asmDocument", []string{"string"}, false},
-	"save":      {"", []string{"string", "asmDocument"}, false},
-	"parse":     {"asmDocument", []string{"string"}, false},
-	"encode":    {"string", []string{"asmDocument"}, false},
-	"split":     {"asmDocument", []string{"string", "string"}, false},
-	"get":       {"value", []string{"asmDocument"}, true},
-	"countof":   {"int", []string{"asmDocument"}, true},
-	"set":       {"asmDocument", []string{"value"}, true},
+	"lex":              {"asmDocument", []string{"string"}, false},
+	"staticly_analyze": {"asmDocument", []string{"asmDocument"}, false},
+	"tokenize":         {"asmDocument", []string{"string"}, false},
+	"readfile":         {"string", []string{"string"}, false},
+	"writefile":        {"", []string{"string", "string"}, false},
+	"load":             {"asmDocument", []string{"string"}, false},
+	"save":             {"", []string{"string", "asmDocument"}, false},
+	"parse":            {"asmDocument", []string{"string"}, false},
+	"encode":           {"string", []string{"asmDocument"}, false},
+	"split":            {"asmDocument", []string{"string", "string"}, false},
+	"get":              {"value", []string{"asmDocument"}, true},
+	"countof":          {"int", []string{"asmDocument"}, true},
+	"set":              {"asmDocument", []string{"value"}, true},
 }
 
 func (c *compiler) fileOp(op string) {
@@ -80,11 +82,13 @@ func (c *compiler) fileOp(op string) {
 		check(v, t)
 		args = append(args, v.code)
 	}
-	if op == "tokenize" {
+	if op == "lex" || op == "tokenize" {
 		c.words = true
 		for c.take(",") {
 			v := c.expr()
-			check(v, "string")
+			if op != "lex" || v.typ != "asmDocument" {
+				check(v, "string")
+			}
 			args = append(args, v.code)
 		}
 	}
@@ -99,6 +103,13 @@ func (c *compiler) fileOp(op string) {
 	call := "asmFile(" + strings.Join(args, ",") + ")"
 	if op == "tokenize" {
 		call = "asmTokenize(" + strings.Join(args[1:], ",") + ")"
+	}
+	if op == "lex" {
+		call = "asmLex(" + strings.Join(args[1:], ",") + ")"
+	}
+	if op == "staticly_analyze" {
+		c.words, c.analysis = true, true
+		call = "asmAnalyze(" + strings.Join(args[1:], ",") + ")"
 	}
 	if catch != "" {
 		c.emit(catch + " = " + call)

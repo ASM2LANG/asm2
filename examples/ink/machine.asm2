@@ -1,0 +1,238 @@
+// The analyzer chooses each operation's type. Registers store either a
+// signed integer (including 0/1 booleans), a float or a string.
+construction Cell (
+    i, int;
+    f, float;
+    s, string;
+)
+construction Memory (
+    data, [16384]Cell;
+    resumes, [1024]int;
+    bases, [1024]int;
+)
+
+macro dispatch[instruction, handler] (
+    cmp op, $instruction;
+    je $handler;
+)
+macro arithmetic[field, zero] (
+    cmp op, "+";
+    jne %%minus;
+    add a.$field, b.$field;
+    jmp result;
+%%minus:
+    cmp op, "-";
+    jne %%times;
+    sub a.$field, b.$field;
+    jmp result;
+%%times:
+    cmp op, "*";
+    jne %%divide;
+    mul a.$field, b.$field;
+    jmp result;
+%%divide:
+    cmp op, "/";
+    jne %%compare;
+    cmp b.$field, $zero;
+    je divideZero;
+    div a.$field, b.$field;
+    jmp result;
+%%compare:
+    compareValues!($field);
+)
+macro compareValues[field] (
+    cmp a.$field, b.$field;
+    jl less;
+    jg greater;
+    jmp equal;
+)
+
+fn execute[Document program] (
+    var (
+        memory, Memory{}; code, Document{}; ins, Document{};
+        pc, 0; sp, 0; base, 0; frames, 0;
+        op, ""; kind, ""; n, 0; index, 0; argc, 0; locals, 0;
+        a, Cell{}; b, Cell{};
+        file, ""; line, 0; column, 0; problem, "";
+    )
+    get code, program, "code";
+    get sp, program, "locals";
+fetch:
+    get ins, code, pc;
+    get op, ins, "op";
+    get n, ins, "n";
+    add pc, 1;
+    dispatch!("end", done);
+    dispatch!("jump", jump);
+    dispatch!("zero", branch);
+    dispatch!("call", invoke);
+    dispatch!("ret", resume);
+    dispatch!("store", store);
+    dispatch!("drop", drop);
+    dispatch!("say", output);
+    dispatch!("load", loadValue);
+    dispatch!("int", integer);
+    dispatch!("float", decimal);
+    dispatch!("string", text);
+
+    get kind, ins, "type";
+    sub sp, 1;
+    mov b, memory.data[sp];
+    dispatch!("unary", unary);
+    sub sp, 1;
+    mov a, memory.data[sp];
+    cmp kind, "string";
+    je strings;
+    cmp kind, "float";
+    je floats;
+    dispatch!("%", remainder);
+    arithmetic!(i, 0);
+floats:
+    arithmetic!(f, 0.0);
+strings:
+    cmp op, "+";
+    jne order;
+    add a.s, b.s;
+    jmp result;
+order:
+    compareValues!(s);
+less:
+    dispatch!("<", yes);
+    dispatch!("<=", yes);
+    dispatch!("!=", yes);
+    jmp no;
+greater:
+    dispatch!(">", yes);
+    dispatch!(">=", yes);
+    dispatch!("!=", yes);
+    jmp no;
+equal:
+    dispatch!("==", yes);
+    dispatch!("<=", yes);
+    dispatch!(">=", yes);
+no:
+    mov a.i, 0;
+    jmp result;
+yes:
+    mov a.i, 1;
+    jmp result;
+remainder:
+    cmp b.i, 0;
+    je divideZero;
+    """
+    a.i %= b.i
+    """, run;
+    jmp result;
+unary:
+    mov a, b;
+    cmp kind, "bool";
+    jne negate;
+    sub a.i, 1, b.i;
+    jmp result;
+negate:
+    cmp kind, "float";
+    je negFloat;
+    mul a.i, -1;
+    jmp result;
+negFloat:
+    mul a.f, -1.0;
+    jmp result;
+
+integer:
+    mov a, Cell{i: n};
+    jmp result;
+decimal:
+    mov a, Cell{};
+    get a.f, ins, "value";
+    jmp result;
+text:
+    mov a, Cell{};
+    get a.s, ins, "value";
+    jmp result;
+loadValue:
+    add index, base, n;
+    mov a, memory.data[index];
+result:
+    cmp sp, 16384;
+    jge overflow;
+    mov memory.data[sp], a;
+    add sp, 1;
+    jmp fetch;
+store:
+    sub sp, 1;
+    add index, base, n;
+    mov memory.data[index], memory.data[sp];
+    jmp fetch;
+drop:
+    sub sp, 1;
+    jmp fetch;
+branch:
+    sub sp, 1;
+    cmp memory.data[sp].i, 0;
+    jne fetch;
+jump:
+    mov pc, n;
+    jmp fetch;
+
+// Arguments already occupy the first slots of the new frame.
+invoke:
+    cmp frames, 1024;
+    jge overflow;
+    get argc, ins, "argc";
+    get locals, ins, "locals";
+    mov memory.resumes[frames], pc;
+    mov memory.bases[frames], base;
+    add frames, 1;
+    sub base, sp, argc;
+    add sp, base, locals;
+    cmp sp, 16384;
+    jge overflow;
+    jmp jump;
+resume:
+    sub sp, 1;
+    mov a, memory.data[sp];
+    mov sp, base;
+    sub frames, 1;
+    mov base, memory.bases[frames];
+    mov pc, memory.resumes[frames];
+    jmp result;
+output:
+    sub sp, 1;
+    mov a, memory.data[sp];
+    get kind, ins, "type";
+    cmp kind, "int";
+    je showInt;
+    cmp kind, "float";
+    je showFloat;
+    cmp kind, "string";
+    je showText;
+    cmp a.i, 0;
+    je showFalse;
+    print TRUE;
+    jmp fetch;
+showFalse:
+    print FALSE;
+    jmp fetch;
+showInt:
+    print a.i;
+    jmp fetch;
+showFloat:
+    print a.f;
+    jmp fetch;
+showText:
+    print a.s;
+    jmp fetch;
+overflow:
+    mov problem, "stack limit exceeded";
+    jmp failed;
+divideZero:
+    mov problem, "division by zero";
+failed:
+    get file, ins, "file";
+    get line, ins, "line";
+    get column, ins, "column";
+    fmt.Fprintf(os.Stderr, "%s:%d:%d: %s\n", file, line, column, problem);
+    os.Exit(1);
+done:
+    ret;
+)
