@@ -243,8 +243,9 @@ full-document synchronization and reports UTF-16 positions.
 
 Run `go run . run examples/glowroot` to explore a mining and building sandbox
 written in asm2 and raylib. Use A/D to walk, Space to jump and H for help.
-Craft three lanterns and hang them at least 10m underground. Press F5 to save
-the world and inventory to `glowroot.aon` and F9 to load it.
+Craft three lanterns and hang them at least 10m underground. Choose from three AON
+world slots. Each autosaves every minute of active play. Press M to save
+and return to the menu, F5 to save now or F9 to reload the current world.
 
 [Game guide and source](examples/glowroot/README.md) · [Entry point](examples/glowroot/main.asm2)
 

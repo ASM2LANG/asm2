@@ -1,0 +1,167 @@
+import "hud.asm2";
+import "slots.asm2";
+
+var lastMouseX, -1;
+var lastMouseY, -1;
+
+closure menuInput[] (
+    countdown!(timer);
+    cmp confirming, FALSE;
+    je choose;
+    cmp rl.IsKeyPressed(rl.KeyY), TRUE;
+    je replace;
+    cmp rl.IsKeyPressed(rl.KeyN), FALSE;
+    je done;
+    mov confirming, FALSE;
+    ret;
+replace:
+    mov confirming, FALSE;
+    call enterWorld(TRUE);
+    ret;
+choose:
+    var x, rl.GetMouseX();
+    var y, rl.GetMouseY();
+    var clicked, rl.IsMouseButtonPressed(0);
+    var over, -1;
+    var i, 0;
+    var top, 210;
+    var bottom, 0;
+    cmp x, 238;
+    jl keyboard;
+    cmp x, 818;
+    jge keyboard;
+hit:
+    add bottom, top, 82;
+    cmp y, top;
+    jl keyboard;
+    cmp y, bottom;
+    jl hover;
+    add top, 96;
+    add i, 1;
+    cmp i, 3;
+    jl hit;
+    jmp keyboard;
+hover:
+    mov over, i;
+    cmp clicked, TRUE;
+    je click;
+    cmp x, lastMouseX;
+    jne selectRow;
+    cmp y, lastMouseY;
+    je keyboard;
+selectRow:
+    mov selectedWorld, over;
+    jmp keyboard;
+click:
+    mov selectedWorld, over;
+    jmp enter;
+keyboard:
+    mov lastMouseX, x;
+    mov lastMouseY, y;
+    cmp rl.IsKeyPressed(rl.KeyUp), FALSE;
+    je down;
+    sub selectedWorld, 1;
+    cmp selectedWorld, 0;
+    jge down;
+    mov selectedWorld, 2;
+down:
+    cmp rl.IsKeyPressed(rl.KeyDown), FALSE;
+    je action;
+    add selectedWorld, 1;
+    cmp selectedWorld, 3;
+    jl action;
+    mov selectedWorld, 0;
+action:
+    cmp rl.IsKeyPressed(rl.KeyEnter), TRUE;
+    je enter;
+    cmp rl.IsKeyPressed(rl.KeyN), FALSE;
+    je done;
+    cmp occupied[selectedWorld], FALSE;
+    je enter;
+    mov confirming, TRUE;
+    mov timer, 0;
+    ret;
+enter:
+    call enterWorld(FALSE);
+done:
+)
+
+closure drawMenu[] (
+    call sky();
+    call tree(104, 493, 172);
+    call tree(902, 500, 144);
+    call tree(988, 516, 225);
+    call caption("G L O W R O O T", 62, 58, ink);
+    call caption("G L O W R O O T", 57, 58, sun);
+    rl.DrawRectangle(330, 137, 396, 38, ink);
+    call caption("C H O O S E    A    W O R L D", 147, 18, paper);
+    call lantern(345, 144);
+    call lantern(687, 144);
+
+    var (
+        x, 238; y, 210; dx, 0; dy, 0; i, 0;
+        border, blue; fill, ink; button, gold;
+        title, ""; action, ""; number, 0;
+    )
+cards:
+    mov border, blue;
+    mov fill, ink;
+    cmp i, selectedWorld;
+    jne card;
+    mov border, gold;
+    mov fill, plum;
+card:
+    pixel!(0, 6, 580, 82, shade);
+    pixel!(0, 0, 580, 82, border);
+    pixel!(3, 3, 574, 76, fill);
+    pixel!(17, 15, 52, 52, dusk);
+    add dx, x, 31;
+    add dy, y, 29;
+    mov action, "CREATE";
+    mov button, gold;
+    cmp occupied[i], TRUE;
+    je existing;
+    call tile(dx, dy, SOIL, 32, TRUE);
+    jmp label;
+existing:
+    call lantern(dx, dy);
+    mov action, "LOAD";
+    mov button, gems;
+label:
+    add number, i, 1;
+    mov title, fmt.Sprintf("WORLD  0%d", number);
+    add dy, y, 15;
+    rl.DrawText(title, 328, dy, 24, paper);
+    add dy, y, 46;
+    rl.DrawText(summaries[i], 328, dy, 16, smoke);
+    pixel!(437, 21, 122, 40, button);
+    var width, rl.MeasureText(action, 18);
+    div width, 2;
+    sub dx, 736, width;
+    add dy, y, 32;
+    rl.DrawText(action, dx, dy, 18, ink);
+    add y, 96;
+    add i, 1;
+    cmp i, 3;
+    jl cards;
+    cmp confirming, TRUE;
+    je confirm;
+    call caption("Click a world   /   Up or Down + Enter   /   Esc quit", 517, 18, paper);
+    cmp timer, 0;
+    jg error;
+    cmp occupied[selectedWorld], TRUE;
+    je new;
+    call caption("New worlds save automatically every minute", 552, 16, smoke);
+    ret;
+new:
+    call caption("N   /   Start over in this slot", 552, 16, gold);
+    ret;
+error:
+    call caption(toast, 552, 18, hot);
+    ret;
+confirm:
+    add number, selectedWorld, 1;
+    var warning, fmt.Sprintf("Replace world 0%d and erase its progress?", number);
+    call caption(warning, 517, 20, gold);
+    call caption("Y   Replace       N   Cancel", 552, 18, paper);
+)

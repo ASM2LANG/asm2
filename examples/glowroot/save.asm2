@@ -42,7 +42,8 @@ defmacro storeGrid[key, values] (
         set world, grid, (unquote key);
 )
 
-closure saveGame[string path] (
+closure saveGame[string path] -> bool (
+    push ret, FALSE;
     var (
         err, nil; doc, Document{}; world, Document{};
         player, Document{}; inventory, Document{}; grid, Document{};
@@ -80,6 +81,7 @@ closure saveGame[string path] (
     call err, os.Rename(temp, path);
     cmp err, nil;
     jne cleanup;
+    push ret, TRUE;
     say!("World and inventory saved");
     ret;
 cleanup:
@@ -95,7 +97,22 @@ defmacro sizeIs[container, expected] (
         jne failed;
 )
 
-closure loadGame[string path] (
+closure resetAction[] (
+    mov hearts, 0;
+    mov wispWait, 60;
+    mov hurt, 0;
+    mov attack, 0;
+    mov hero.grace, 90;
+    mov burst, 0;
+    mov progress, 0;
+    mov digX, -1;
+    mov digY, -1;
+    mov valid, FALSE;
+    call camera();
+)
+
+closure loadGame[string path] -> bool (
+    push ret, FALSE;
     var (
         err, nil; doc, Document{}; world, Document{}; player, Document{};
         inventory, Document{}; version, 0; size, 0;
@@ -196,17 +213,8 @@ advance:
     jl reset;
     mov won, TRUE;
 reset:
-    mov hearts, 0;
-    mov wispWait, 60;
-    mov hurt, 0;
-    mov attack, 0;
-    mov hero.grace, 90;
-    mov burst, 0;
-    mov progress, 0;
-    mov digX, -1;
-    mov digY, -1;
-    mov valid, FALSE;
-    call camera();
+    call resetAction();
+    push ret, TRUE;
     say!("World and inventory loaded");
     ret;
 rollback:

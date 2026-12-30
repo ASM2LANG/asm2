@@ -1,7 +1,4 @@
-import "hud.asm2";
-import "save.asm2";
-
-const savePath, "glowroot.aon";
+import "menu.asm2";
 
 defmacro countdown[counter] (
     quasiquote
@@ -13,14 +10,27 @@ defmacro countdown[counter] (
 
 rl.InitWindow(SW, SH, "Glowroot  /  asm2");
 rl.SetTargetFPS(60);
-call generate();
-call camera();
-say!("F5 Save    F9 Load    H Help");
-mov timer, 360;
+call openMenu();
 
 frame:
     cmp rl.WindowShouldClose(), TRUE;
     je exit;
+    cmp activeWorld, -1;
+    jne playing;
+    call menuInput();
+menuFrame:
+    cmp activeWorld, -1;
+    jne render;
+    rl.BeginDrawing();
+    rl.ClearBackground(plum);
+    call drawMenu();
+    jmp present;
+playing:
+    cmp rl.IsKeyPressed(rl.KeyM), FALSE;
+    je help;
+    call leaveWorld();
+    jmp menuFrame;
+help:
     cmp rl.IsKeyPressed(72), FALSE;
     je check;
     cmp paused, TRUE;
@@ -48,12 +58,16 @@ timers:
     countdown!(hero.swing);
     call controls();
     call encounter(rl.IsKeyDown(70));
+    call autosave(rl.GetFrameTime());
     jmp render;
 saving:
-    call saveGame(savePath);
+    call saveActive();
     jmp render;
 loading:
-    call loadGame(savePath);
+    call ok, loadGame(paths[activeWorld]);
+    cmp ok, FALSE;
+    je render;
+    mov elapsed, 0.0;
 render:
     rl.BeginDrawing();
     rl.ClearBackground(plum);
@@ -70,4 +84,11 @@ present:
     rl.EndDrawing();
     jmp frame;
 exit:
+    cmp activeWorld, -1;
+    je close;
+    call saveActive();
+    cmp ok, TRUE;
+    je close;
+    print toast, paths[activeWorld];
+close:
     rl.CloseWindow();

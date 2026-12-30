@@ -8,8 +8,11 @@ digging and building after you reach the goal.
 
 From the asm2 repository root, run `go run . run examples/glowroot`.
 On macOS you can also double-click **Play Glowroot.command**. The game
-requires Go and raylib's native desktop dependencies. Each launch creates
-a fresh world. Press **F9** to resume your last manual save.
+requires Go and raylib's native desktop dependencies. Choose one of three worlds
+with the mouse or **Up / Down** and **Enter**. Select **Create** for a new
+world or **Load** to continue an expedition.
+
+![Glowroot world selection](menu.png)
 
 | Input | Action |
 | --- | --- |
@@ -24,7 +27,8 @@ a fresh world. Press **F9** to resume your last manual save.
 | F5 | Save the world and inventory |
 | F9 | Load the last save and discard unsaved changes |
 | H | Pause and show help |
-| Esc | Quit |
+| M | Save and return to world selection |
+| Esc | Save the active world and quit |
 
 **First expedition.** Chop one tree for three timber. The turquoise stones
 under the starting meadow are sparkstone. Dig down to the grotto, craft
@@ -34,15 +38,26 @@ If a wisp knocks you out, you return to the meadow with your inventory.
 
 ## Saving and loading
 
-Press **F5** during play or while paused to replace the single save slot.
-Wait for the confirmation before quitting. **Esc** and closing the window
-leave the last save untouched. On keyboards with media keys, hold **Fn**
-with F5 or F9.
+Each slot has its own AON file. The launcher and `go run . run examples/glowroot`
+keep these in `examples/glowroot/`. A standalone binary uses its working
+directory. Slot 1 automatically recognizes saves from the single-slot version.
 
-The launcher and `go run . run examples/glowroot` use
-`examples/glowroot/glowroot.aon`. A standalone binary uses its working
-directory. Copy the file elsewhere to keep a second world. You can check
-the file's syntax with `go run . check examples/glowroot/glowroot.aon`.
+| World | File |
+| --- | --- |
+| 01 | `glowroot.aon` |
+| 02 | `glowroot-2.aon` |
+| 03 | `glowroot-3.aon` |
+
+Glowroot saves immediately after creation, every 60 seconds of active play,
+when you return to the menu with **M**, and on normal exit. Pausing
+suspends the timer. **F5** saves immediately and **F9** reloads the active
+slot's latest save, including autosaves. Both work while paused. On media
+keyboards, hold **Fn** with F5 or F9.
+
+To start over, select an occupied slot and press **N**. Confirm with **Y**
+to permanently replace that world or **N** to cancel. Copy its file
+elsewhere first if you want a backup. Unreadable files stay occupied.
+If saving fails when you press **M**, the game stays open so you can retry.
 
 Loading restores terrain, mined and placed blocks, texture details,
 inventory, selected slot, health, position and movement. Lantern progress
@@ -57,7 +72,8 @@ and renames it after the write succeeds.
 
 ## Source
 
-The [entry point](main.asm2) runs the game loop. [World generation](world.asm2)
+The [entry point](main.asm2) runs the game loop. The [menu](menu.asm2)
+uses [slot management](slots.asm2) for previews, world selection and autosaves. [World generation](world.asm2)
 fills a fixed array inside an asm2 construction. [Movement and building](play.asm2)
 use closures to share the world and inventory. [Wisps](wisps.asm2) handle
 combat. [Scenery](scenery.asm2), [terrain](terrain.asm2), [actors](actors.asm2)
@@ -69,4 +85,5 @@ The game loop uses a countdown macro for effects and status messages.
 Run `go run . run examples/glowroot/checks/simulation.asm2` to test movement,
 collisions, mining, placement, crafting, the objective, combat and recall
 without opening a window. The same check exercises save and load in a
-temporary directory, including damaged saves and failed writes.
+temporary directory, including slot isolation, autosave timing, damaged
+saves and failed writes.

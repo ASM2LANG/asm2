@@ -1,0 +1,139 @@
+import "save.asm2";
+
+// Slot 1 keeps the original single-world filename.
+var (
+    paths, ["glowroot.aon", "glowroot-2.aon", "glowroot-3.aon"];
+    occupied, [FALSE, FALSE, FALSE];
+    summaries, ["", "", ""];
+    selectedWorld, 0; activeWorld, -1;
+    confirming, FALSE;
+    elapsed, 0.0;
+    ok, FALSE;
+)
+
+// Only a missing file counts as a free slot. Never auto-create over
+// unreadable data or an existing save that fails validation.
+closure inspectSlot[int index] (
+    var path, paths[index];
+    var [info, statErr], os.Lstat(path);
+    mov occupied[index], TRUE;
+    mov summaries[index], "Unreadable save";
+    cmp statErr, nil;
+    je preview;
+    cmp os.IsNotExist(statErr), FALSE;
+    je done;
+    mov occupied[index], FALSE;
+    mov summaries[index], "Unexplored";
+    ret;
+preview:
+    var doc, Document{};
+    var err, nil;
+    var health, 0;
+    var depth, 0;
+    var awakened, FALSE;
+    try err, load doc, path;
+    cmp err, nil;
+    jne done;
+    try err, get health, doc, "player", "health";
+    cmp err, nil;
+    jne done;
+    try err, get depth, doc, "player", "y";
+    cmp err, nil;
+    jne done;
+    try err, get awakened, doc, "world", "awakened";
+    cmp err, nil;
+    jne done;
+    add depth, 17;
+    div depth, TILE;
+    sub depth, SEA_LEVEL;
+    clamp!(depth, 0, 52);
+    mov summaries[index], fmt.Sprintf("Depth %dm    HP %d/5", depth, health);
+    cmp awakened, FALSE;
+    je done;
+    mov summaries[index], "Caves awakened";
+done:
+)
+
+closure openMenu[] (
+    mov activeWorld, -1;
+    mov confirming, FALSE;
+    mov paused, FALSE;
+    mov timer, 0;
+    mov camX, 0;
+    mov camY, 0;
+    var index, 0;
+scan:
+    call inspectSlot(index);
+    add index, 1;
+    cmp index, 3;
+    jl scan;
+)
+
+closure enterWorld[bool replace] (
+    var path, paths[selectedWorld];
+    call inspectSlot(selectedWorld);
+    cmp occupied[selectedWorld], FALSE;
+    je create;
+    cmp replace, TRUE;
+    je create;
+    call ok, loadGame(path);
+    cmp ok, FALSE;
+    je done;
+    jmp start;
+create:
+    mov land, Land{};
+    mov hero, Miner{x: 1924, y: 446, facing: 1, health: 5};
+    mov bag, [0, 12, 0, 0, 0, 0];
+    mov slot, SOIL;
+    mov lit, 0;
+    mov won, FALSE;
+    call generate();
+    call resetAction();
+    call ok, saveGame(path);
+    cmp ok, FALSE;
+    je failed;
+    mov occupied[selectedWorld], TRUE;
+    say!("New world saved   /   H for help");
+start:
+    mov activeWorld, selectedWorld;
+    mov elapsed, 0.0;
+    mov tick, 0;
+    mov scrollPhase, 0;
+    mov paused, FALSE;
+    ret;
+failed:
+    mov camX, 0;
+    mov camY, 0;
+done:
+)
+
+closure saveActive[] (
+    cmp activeWorld, -1;
+    je done;
+    mov elapsed, 0.0;
+    call ok, saveGame(paths[activeWorld]);
+done:
+)
+
+closure autosave[float delta] (
+    cmp activeWorld, -1;
+    je done;
+    cmp paused, TRUE;
+    je done;
+    add elapsed, delta;
+    cmp elapsed, 60.0;
+    jl done;
+    call saveActive();
+    cmp ok, FALSE;
+    je done;
+    say!("World autosaved");
+done:
+)
+
+closure leaveWorld[] (
+    call saveActive();
+    cmp ok, FALSE;
+    je done;
+    call openMenu();
+done:
+)
